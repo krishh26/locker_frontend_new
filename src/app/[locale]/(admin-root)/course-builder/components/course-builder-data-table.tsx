@@ -119,7 +119,7 @@ export function CourseBuilderDataTable() {
     useState<NonNullable<CourseFilters['status']>>('active')
   const [scopeFilter, setScopeFilter] =
     useState<CourseFilters['scope']>('organisation')
-  const [ownershipFilter, setOwnershipFilter] = useState<OwnershipType>('own')
+  const [ownershipFilter, setOwnershipFilter] = useState<OwnershipType>('all')
   const isAdminViewingGlobalCourses =
     isAdmin && showScopeFilter && scopeFilter === 'global'
   const showAwardingBody =
@@ -127,7 +127,7 @@ export function CourseBuilderDataTable() {
   const [filters, setFilters] = useState<CourseFilters>({
     page: 1,
     page_size: 10,
-    scope: showScopeFilter ? 'organisation' : ownershipToScope.own,
+    scope: showScopeFilter ? 'organisation' : ownershipToScope.all,
     status: 'active',
   })
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -169,13 +169,13 @@ export function CourseBuilderDataTable() {
     setCourseTypeFilter('all')
     setStatusFilter('active')
     setScopeFilter('organisation')
-    setOwnershipFilter('own')
+    setOwnershipFilter('all')
     setFilters((prev) => ({
       ...prev,
       page: 1,
       keyword: undefined,
       core_type: undefined,
-      scope: showScopeFilter ? 'organisation' : ownershipToScope.own,
+      scope: showScopeFilter ? 'organisation' : ownershipToScope.all,
       status: 'active',
     }))
   }
@@ -619,7 +619,7 @@ export function CourseBuilderDataTable() {
             (courseTypeFilter && courseTypeFilter !== 'all') ||
             statusFilter !== 'active' ||
             (showScopeFilter && scopeFilter !== 'organisation') ||
-            (!showScopeFilter && ownershipFilter !== 'own')) && (
+            (!showScopeFilter && ownershipFilter !== 'all')) && (
             <Button
               variant='ghost'
               size='sm'

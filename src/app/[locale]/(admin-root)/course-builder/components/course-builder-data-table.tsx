@@ -1,12 +1,12 @@
 'use client'
 
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback, useEffect } from 'react'
 import { useRouter } from '@/i18n/navigation'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { setCourseType } from '@/store/slices/courseBuilderSlice'
 import { exportTableToPdf } from '@/utils/pdfExport'
 import {
-  useGetCoursesQuery,
+  useLazyGetCoursesQuery,
   useDeleteCourseMutation,
   useUpdateCourseMutation,
   useAddCourseFromLibraryMutation,
@@ -18,8 +18,6 @@ import {
   type VisibilityState,
   flexRender,
   getCoreRowModel,
-  getFilteredRowModel,
-  getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table'
@@ -134,10 +132,10 @@ export function CourseBuilderDataTable() {
   const [courseToDelete, setCourseToDelete] = useState<Course | null>(null)
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false)
   const [createCourseMenuOpen, setCreateCourseMenuOpen] = useState(false)
-
-  const { data, isLoading } = useGetCoursesQuery(filters, {
-    refetchOnMountOrArgChange: true,
-  })
+  const searchTerm = globalFilter.trim()
+  const [fetchCourses] = useLazyGetCoursesQuery()
+  const [allRows, setAllRows] = useState<Course[]>([])
+  const [isLoadingAll, setIsLoadingAll] = useState(true)
   const [deleteCourse] = useDeleteCourseMutation()
   const [updateCourse, { isLoading: isRestoringCourse }] =
     useUpdateCourseMutation()
@@ -157,6 +155,37 @@ export function CourseBuilderDataTable() {
       status: statusFilter,
     }))
   }, [globalFilter, courseTypeFilter, scopeFilter, showScopeFilter, statusFilter])
+
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      setIsLoadingAll(true)
+      try {
+        const base: CourseFilters = {
+          page_size: 100,
+          core_type: filters.core_type,
+          scope: filters.scope,
+          status: filters.status,
+        }
+        const first = await fetchCourses({ ...base, page: 1 }).unwrap()
+        let rows = first.data ?? []
+        const pages = Math.min(first.meta_data?.pages ?? 1, 50)
+        for (let page = 2; page <= pages; page += 1) {
+          const next = await fetchCourses({ ...base, page }).unwrap()
+          rows = rows.concat(next.data ?? [])
+        }
+        if (!cancelled) setAllRows(rows)
+      } catch {
+        if (!cancelled) setAllRows([])
+      } finally {
+        if (!cancelled) setIsLoadingAll(false)
+      }
+    }
+    load()
+    return () => {
+      cancelled = true
+    }
+  }, [filters.core_type, filters.scope, filters.status, fetchCourses])
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
@@ -315,7 +344,7 @@ export function CourseBuilderDataTable() {
   }
 
   const handleExportCsv = () => {
-    if (!data?.data || data.data.length === 0) {
+    if (!allRows.length) {
       toast.info(tAdmin('noDataToExport'))
       return
     }
@@ -329,7 +358,7 @@ export function CourseBuilderDataTable() {
       t('table.headers.learningHours'),
       ...(showAwardingBody ? [t('table.headers.awardingBody')] : []),
     ]
-    const rows = data.data.map((course) => [
+    const rows = visibleCourses.map((course) => [
       course.course_name,
       course.course_code,
       course.course_core_type,
@@ -355,7 +384,7 @@ export function CourseBuilderDataTable() {
   }
 
   const handleExportPdf = () => {
-    if (!data?.data || data.data.length === 0) {
+    if (!allRows.length) {
       toast.info(tAdmin('noDataToExport'))
       return
     }
@@ -368,7 +397,7 @@ export function CourseBuilderDataTable() {
       t('table.headers.learningHours'),
       ...(showAwardingBody ? [t('table.headers.awardingBody')] : []),
     ]
-    const rows = data.data.map((course) => [
+    const rows = visibleCourses.map((course) => [
       course.course_name,
       course.course_code,
       course.course_core_type,
@@ -509,28 +538,52 @@ export function CourseBuilderDataTable() {
     ],
   )
 
+  const visibleCourses = useMemo(() => {
+    const query = searchTerm.toLowerCase()
+    const matched = !query
+      ? allRows
+      : allRows.filter((course) =>
+          [
+            course.course_name,
+            course.course_code,
+            course.course_core_type,
+            course.level,
+            course.sector,
+          ].some((value) => String(value ?? "").toLowerCase().includes(query))
+        )
+    return [...matched].sort((a, b) =>
+      (a.course_name || "").localeCompare(b.course_name || "", undefined, {
+        sensitivity: "base",
+      })
+    )
+  }, [allRows, searchTerm])
+
+  const pageSize = filters.page_size ?? 10
+  const currentPage = filters.page ?? 1
+  const pagedCourses = useMemo(() => {
+    const start = (currentPage - 1) * pageSize
+    return visibleCourses.slice(start, start + pageSize)
+  }, [visibleCourses, currentPage, pageSize])
+
   const table = useReactTable({
-    data: data?.data || [],
+    data: pagedCourses,
     columns,
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,
     getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
-    onGlobalFilterChange: setGlobalFilter,
     state: {
       sorting,
       columnFilters,
       columnVisibility,
-      globalFilter,
     },
     manualPagination: true,
-    pageCount: data?.meta_data?.pages || 0,
+    manualFiltering: true,
+    pageCount: Math.max(1, Math.ceil(visibleCourses.length / pageSize)),
   })
 
-  if (isLoading) {
+  if (isLoadingAll) {
     return (
       <div className='w-full space-y-4'>
         <div className='flex items-center justify-center py-12'>
@@ -769,14 +822,14 @@ export function CourseBuilderDataTable() {
       </div>
 
       {/* Pagination */}
-      {data?.meta_data && (
+      {visibleCourses.length > pageSize && (
         <DataTablePagination
           table={table}
           manualPagination={true}
-          currentPage={data.meta_data.page}
-          totalPages={data.meta_data.pages}
-          totalItems={data.meta_data.items}
-          pageSize={data.meta_data.page_size}
+          currentPage={currentPage}
+          totalPages={Math.max(1, Math.ceil(visibleCourses.length / pageSize))}
+          totalItems={visibleCourses.length}
+          pageSize={pageSize}
           onPageChange={handlePageChange}
           onPageSizeChange={(newPageSize) => {
             setFilters((prev) => ({

@@ -139,9 +139,13 @@ export function CourseForm({ courseType, courseId, initialStep, isViewMode = fal
   );
   const templateCourses = useMemo(
     () =>
-      (courseListData?.data ?? []).filter(
-        (course) => course.course_core_type === courseType
-      ),
+      (courseListData?.data ?? [])
+        .filter((course) => course.course_core_type === courseType)
+        .sort((a, b) =>
+          (a.course_name || "").localeCompare(b.course_name || "", undefined, {
+            sensitivity: "base",
+          })
+        ),
     [courseListData, courseType]
   );
   const templateCourseIdNumber = templateCourseId ?? undefined;

@@ -200,6 +200,7 @@ export const courseApi = createApi({
 
 export const {
   useGetCoursesQuery,
+  useLazyGetCoursesQuery,
   useGetCourseQuery,
   useCreateCourseMutation,
   useUpdateCourseMutation,

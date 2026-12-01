@@ -28,6 +28,7 @@ import {
   useCreateCourseMutation,
   useUpdateCourseMutation,
   useGetCourseQuery,
+  useGetCoursesQuery,
   useGetGatewayCoursesQuery,
 } from "@/store/api/course/courseApi";
 import { useGetOrganisationsQuery } from "@/store/api/organisations/organisationApi";
@@ -68,6 +69,45 @@ function getInitialStep(courseType: CourseCoreType, initialStep?: number): numbe
   return initialStep === 1 ? 1 : 0;
 }
 
+function mapCourseToForm(data: any, fallbackType: CourseCoreType): CourseFormData {
+  const apiCourseCoreType = (data.course_core_type || fallbackType) as CourseCoreType;
+  return {
+    course_name: data.course_name || "",
+    course_code: data.course_code || "",
+    course_type: data.course_type || "",
+    course_core_type: apiCourseCoreType,
+    level: data.level || "",
+    sector: data.sector || "",
+    qualification_type: data.qualification_type || "",
+    qualification_status: data.qualification_status || "",
+    guided_learning_hours: data.guided_learning_hours || "",
+    total_credits: data.total_credits || "",
+    duration_period: data.duration_period || "",
+    duration_value: data.duration_value ? Number(data.duration_value) : 0,
+    operational_start_date: data.operational_start_date || "",
+    recommended_minimum_age: data.recommended_minimum_age || "",
+    overall_grading_type: data.overall_grading_type || "",
+    permitted_delivery_types: data.permitted_delivery_types || "",
+    professional_certification: data.professional_certification || "",
+    two_page_standard_link: data.two_page_standard_link || "",
+    assessment_plan_link: data.assessment_plan_link || "",
+    brand_guidelines: data.brand_guidelines || "",
+    active: typeof data.active === "boolean"
+      ? data.active
+      : ((data.active as any) === "Yes" || (data.active as any) === true),
+    included_in_off_the_job: typeof data.included_in_off_the_job === "boolean"
+      ? data.included_in_off_the_job
+      : (data.included_in_off_the_job === "Yes" || data.included_in_off_the_job === true),
+    awarding_body: data.awarding_body || "No Awarding Body",
+    assigned_gateway_id: data.assigned_gateway_id || null,
+    assigned_gateway_name: data.assigned_gateway_name || "",
+    organisation_id: data.organisation_id != null ? Number(data.organisation_id) : undefined,
+    questions: data.questions || [],
+    assigned_standards: data.assigned_standards || [],
+    units: data.units || [],
+  };
+}
+
 export function CourseForm({ courseType, courseId, initialStep, isViewMode = false }: CourseFormProps) {
   const t = useTranslations("courseBuilder");
   const router = useRouter();
@@ -77,6 +117,7 @@ export function CourseForm({ courseType, courseId, initialStep, isViewMode = fal
     getInitialStep(courseType, initialStep)
   );
   const [currentCourseId, setCurrentCourseId] = useState<string | null>(courseId || null);
+  const [templateCourseId, setTemplateCourseId] = useState<number | null>(null);
   const isEditMode = !!currentCourseId;
   const courseIdNumber = currentCourseId ? Number(currentCourseId) : undefined;
 
@@ -84,6 +125,29 @@ export function CourseForm({ courseType, courseId, initialStep, isViewMode = fal
   const { data: courseData, isLoading: isLoadingCourse } = useGetCourseQuery(
     courseIdNumber!,
     { skip: !isEditMode || !courseIdNumber }
+  );
+  const showTemplatePicker = !courseId && !currentCourseId;
+  const { data: courseListData, isLoading: isLoadingCourseList, isError: isCourseListError } = useGetCoursesQuery(
+    {
+      page: 1,
+      page_size: 500,
+      core_type: courseType,
+      scope: "organisation",
+      status: "active",
+    },
+    { skip: !showTemplatePicker }
+  );
+  const templateCourses = useMemo(
+    () =>
+      (courseListData?.data ?? []).filter(
+        (course) => course.course_core_type === courseType
+      ),
+    [courseListData, courseType]
+  );
+  const templateCourseIdNumber = templateCourseId ?? undefined;
+  const { data: templateCourseData, isFetching: isLoadingTemplate, isError: isTemplateError } = useGetCourseQuery(
+    templateCourseIdNumber!,
+    { skip: !showTemplatePicker || !templateCourseIdNumber }
   );
   const [createCourse, { isLoading: isCreating }] = useCreateCourseMutation();
   const [updateCourse, { isLoading: isUpdating }] = useUpdateCourseMutation();
@@ -164,7 +228,13 @@ export function CourseForm({ courseType, courseId, initialStep, isViewMode = fal
         recommended_minimum_age: "",
         overall_grading_type: "",
         brand_guidelines: "",
-        course_type: courseType !== "Gateway" ? "" : "",
+        qualification_type: "",
+        qualification_status: "",
+        permitted_delivery_types: "",
+        professional_certification: "",
+        two_page_standard_link: "",
+        assessment_plan_link: "",
+        course_type: "",
         active: true,
         included_in_off_the_job: true,
         awarding_body: "No Awarding Body",
@@ -235,48 +305,29 @@ export function CourseForm({ courseType, courseId, initialStep, isViewMode = fal
   // Load course data for edit mode
   useEffect(() => {
     if (isEditMode && courseData?.data) {
-      const data = courseData.data as any;
-      const apiCourseCoreType = (data.course_core_type || courseType) as CourseCoreType;
-
-      setValue("course_core_type", apiCourseCoreType, { shouldValidate: false });
-
-      const formData: CourseFormData = {
-        course_name: data.course_name || "",
-        course_code: data.course_code || "",
-        course_type: data.course_type || "",
-        course_core_type: apiCourseCoreType,
-        level: data.level || "",
-        sector: data.sector || "",
-        qualification_type: data.qualification_type || "",
-        qualification_status: data.qualification_status || "",
-        guided_learning_hours: data.guided_learning_hours || "",
-        total_credits: data.total_credits || "",
-        duration_period: data.duration_period || "",
-        duration_value: data.duration_value ? Number(data.duration_value) : 0,
-        operational_start_date: data.operational_start_date || "",
-        recommended_minimum_age: data.recommended_minimum_age || "",
-        overall_grading_type: data.overall_grading_type || "",
-        brand_guidelines: data.brand_guidelines || "",
-        active: typeof data.active === "boolean"
-          ? data.active
-          : ((data.active as any) === "Yes" || (data.active as any) === true),
-        included_in_off_the_job: typeof data.included_in_off_the_job === "boolean"
-          ? data.included_in_off_the_job
-          : (data.included_in_off_the_job === "Yes" || data.included_in_off_the_job === true),
-        awarding_body: data.awarding_body || "No Awarding Body",
-        assigned_gateway_id: data.assigned_gateway_id || null,
-        assigned_gateway_name: data.assigned_gateway_name || "",
-        organisation_id: data.organisation_id != null ? Number(data.organisation_id) : undefined,
-        questions: data.questions || [],
-        assigned_standards: data.assigned_standards || [],
-        units: data.units || [],
-      };
+      const formData = mapCourseToForm(courseData.data, courseType);
+      setValue("course_core_type", formData.course_core_type, { shouldValidate: false });
 
       setTimeout(() => {
         reset(formData);
       }, 0);
     }
   }, [isEditMode, courseData, courseType, reset, setValue]);
+
+  // Fill the create form from a template. The template id is never stored as this course's id.
+  useEffect(() => {
+    if (!showTemplatePicker || !templateCourseData?.data || templateCourseData.data.course_id !== templateCourseId) {
+      return;
+    }
+    const formData = mapCourseToForm(templateCourseData.data, courseType);
+    reset(formData);
+  }, [showTemplatePicker, templateCourseData, templateCourseId, courseType, reset]);
+
+  useEffect(() => {
+    if (isTemplateError) {
+      toast.error(t("course.templateLoadFailed"));
+    }
+  }, [isTemplateError, t]);
 
   // Helper function to get step 0 field names for validation
   const getStep0FieldNames = (): (keyof CourseFormData)[] => {
@@ -425,9 +476,13 @@ export function CourseForm({ courseType, courseId, initialStep, isViewMode = fal
           course_core_type: courseCoreType,
         };
 
-        // Remove step 1 fields for step 0 submission
+        // Remove step 1 fields for step 0 submission.
+        // A template create keeps units so the new course is a copy, not an edit of the source.
         const step0Data = { ...data };
-        delete (step0Data as any).units;
+        delete (step0Data as any).course_id;
+        if (!templateCourseId) {
+          delete (step0Data as any).units;
+        }
         delete (step0Data as any).questions;
         delete (step0Data as any).assigned_standards;
         const finalStep0Data = removeEmptyStrings(step0Data);
@@ -665,6 +720,46 @@ export function CourseForm({ courseType, courseId, initialStep, isViewMode = fal
 
   return (
     <div className="space-y-6">
+      {showTemplatePicker && (
+        <div className="space-y-2">
+          <label className="text-sm font-medium">{t("course.templateLabel")}</label>
+          <Select
+            value={templateCourseId != null ? String(templateCourseId) : "none"}
+            onValueChange={(value) => {
+              if (value === "none") {
+                setTemplateCourseId(null);
+                reset(defaultFormValues);
+                return;
+              }
+              setTemplateCourseId(Number(value));
+            }}
+            disabled={isLoadingCourseList || isLoadingTemplate}
+          >
+            <SelectTrigger>
+              <SelectValue placeholder={t("course.templatePlaceholder")} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">{t("course.templateNone")}</SelectItem>
+              {templateCourses.map((course) => (
+                <SelectItem key={course.course_id} value={String(course.course_id)}>
+                  {course.course_name}
+                  {course.course_code ? ` (${course.course_code})` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            {isLoadingTemplate
+              ? t("course.templateLoading")
+              : isCourseListError
+                ? t("course.templateListFailed")
+                : templateCourses.length === 0 && !isLoadingCourseList
+                  ? t("course.templateEmpty")
+                  : t("course.templateHelp")}
+          </p>
+        </div>
+      )}
+
       {/* Course Type Badge */}
       <div className="flex items-center justify-end">
         <Badge variant="outline" className="px-3 py-1.5">

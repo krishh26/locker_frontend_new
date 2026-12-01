@@ -1,8 +1,17 @@
 // Field types that only show content and never collect an answer.
-export const DISPLAY_ONLY_FIELD_TYPES = ["richtext"] as const;
+export const DISPLAY_ONLY_FIELD_TYPES = ["richtext", "spacer"] as const;
+
+export const SIGNATURE_ROLES = ["Learner", "Assessor", "Employer"] as const;
+
+export type SignatureRole = (typeof SIGNATURE_ROLES)[number];
 
 export const isDisplayOnlyField = (type: string): boolean =>
   (DISPLAY_ONLY_FIELD_TYPES as readonly string[]).includes(type);
+
+export const hasRichText = (html?: string): boolean => {
+  if (!html) return false;
+  return html.replace(/<[^>]*>/g, "").replace(/&nbsp;/gi, " ").trim().length > 0;
+};
 
 export type FieldWidth = "full" | "threeQuarters" | "twoThirds" | "half" | "third" | "quarter";
 

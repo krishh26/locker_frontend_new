@@ -115,6 +115,10 @@ function renderFieldHtml(
   const raw = values[field.id]
   const cls = widthClass(field.width)
 
+  if (type === "spacer") {
+    return `<div class="pdf-block ${cls}" style="height:1.5rem"></div>`
+  }
+
   if (type === "richtext") {
     const html = DOMPurify.sanitize(
       resolveTemplate(field.content || "", templateValues, (key) => key, true),
@@ -136,8 +140,17 @@ function renderFieldHtml(
 
   if (type === "table") {
     const answer = parseTableAnswer(raw)
+    const titleHtml = field.content
+      ? DOMPurify.sanitize(field.content, { USE_PROFILES: { html: true } })
+      : ""
+    const plainTitle = titleHtml.replace(/<[^>]*>/g, "").replace(/&nbsp;/gi, " ").trim()
+    const heading = plainTitle
+      ? `<div class="pdf-richtext">${titleHtml}</div>`
+      : field.label?.trim()
+        ? `<div class="pdf-label">${escapeHtml(field.label)}</div>`
+        : ""
     return `<div class="pdf-block ${cls}">
-      ${field.label ? `<div class="pdf-label">${escapeHtml(field.label)}</div>` : ""}
+      ${heading}
       ${renderTableHtml(field.table, answer)}
     </div>`
   }

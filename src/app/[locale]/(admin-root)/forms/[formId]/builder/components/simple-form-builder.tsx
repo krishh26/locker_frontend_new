@@ -34,11 +34,19 @@ function uuidv4(): string {
 }
 
 const COMPONENT_TYPES = [
-  'richtext', 'table', 'statement', 'text', 'email', 'phone', 'number', 'textarea', 'select', 'radio', 'checkbox', 'date', 'file', 'signature',
+  'richtext', 'spacer', 'table', 'statement', 'text', 'email', 'phone', 'number', 'textarea', 'select', 'radio', 'checkbox', 'date', 'file',
+  'signature', 'signature-learner', 'signature-assessor', 'signature-employer',
 ] as const
+
+const SIGNATURE_COMPONENT_ROLES: Record<string, string> = {
+  'signature-learner': 'Learner',
+  'signature-assessor': 'Assessor',
+  'signature-employer': 'Employer',
+}
 
 const COMPONENT_ICONS: Record<string, string> = {
   richtext: '🅰️',
+  spacer: '↕️',
   table: '📊',
   statement: '✅',
   text: '📝',
@@ -52,6 +60,9 @@ const COMPONENT_ICONS: Record<string, string> = {
   date: '📅',
   file: '📎',
   signature: '✍️',
+  'signature-learner': '✍️',
+  'signature-assessor': '✍️',
+  'signature-employer': '✍️',
 }
 
 interface SimpleFormBuilderProps {
@@ -71,6 +82,7 @@ export function SimpleFormBuilder({
     'components'
   )
   const [isDraggingFromPalette, setIsDraggingFromPalette] = useState(false)
+  const insertIndexRef = useRef<number | null>(null)
 
   const simpleComponents = (COMPONENT_TYPES as readonly string[]).map((type) => ({
     type,
@@ -112,8 +124,16 @@ export function SimpleFormBuilder({
   }, [])
 
   const addField = useCallback(
-    (newField: SimpleFormField) => {
-      const updatedFields = [...formFields, newField]
+    (newField: SimpleFormField, index?: number | null) => {
+      const at =
+        index == null || index < 0 || index > formFields.length
+          ? formFields.length
+          : index
+      const updatedFields = [
+        ...formFields.slice(0, at),
+        newField,
+        ...formFields.slice(at),
+      ]
       setFormFields(updatedFields)
       onChange?.(updatedFields)
       setEditingField(newField.id)
@@ -123,7 +143,7 @@ export function SimpleFormBuilder({
 
   const buildComponentField = useCallback(
     (componentType: string): SimpleFormField => {
-      const DEFAULT_LABEL_TYPES = ['richtext', 'table', 'statement', 'text', 'email', 'phone', 'number', 'textarea', 'select', 'radio', 'checkbox', 'date', 'file', 'signature'] as const
+      const DEFAULT_LABEL_TYPES = ['richtext', 'spacer', 'table', 'statement', 'text', 'email', 'phone', 'number', 'textarea', 'select', 'radio', 'checkbox', 'date', 'file', 'signature', 'signature-learner', 'signature-assessor', 'signature-employer'] as const
       const DEFAULT_PLACEHOLDER_TYPES = ['text', 'email', 'phone', 'number', 'textarea', 'date', 'file'] as const
 
       const getDefaultLabel = (type: string): string => {
@@ -161,6 +181,26 @@ export function SimpleFormBuilder({
           required: false,
           width: 'full',
           table: createDefaultTable((n) => tTable('defaultColumn', { n })),
+        }
+      }
+      if (componentType === 'spacer') {
+        return {
+          id: uuidv4(),
+          type: 'spacer',
+          label: getDefaultLabel('spacer'),
+          required: false,
+          width: 'full',
+        }
+      }
+      if (SIGNATURE_COMPONENT_ROLES[componentType]) {
+        const role = SIGNATURE_COMPONENT_ROLES[componentType]
+        return {
+          id: uuidv4(),
+          type: 'signature',
+          label: getDefaultLabel(componentType),
+          signatureRole: role,
+          required: false,
+          width: 'full',
         }
       }
       if (componentType === 'statement') {
@@ -211,25 +251,33 @@ export function SimpleFormBuilder({
       const componentType = e.dataTransfer.getData('application/component-type')
       const presetData = e.dataTransfer.getData('application/preset-field')
 
+      const index = insertIndexRef.current
+      insertIndexRef.current = null
+
       if (presetData) {
         try {
-          addPreset(JSON.parse(presetData) as SimpleFormField)
+          addField({ ...(JSON.parse(presetData) as SimpleFormField), id: uuidv4() }, index)
         } catch (error) {
           console.error('Error parsing preset data:', error)
         }
       } else if (componentType) {
-        addComponent(componentType)
+        addField(buildComponentField(componentType), index)
       }
     },
-    [addComponent, addPreset]
+    [addField, buildComponentField]
   )
+
+  const handleInsertIndex = useCallback((index: number) => {
+    insertIndexRef.current = index
+  }, [])
 
   const handleFormAreaDragOver = useCallback(
     (e: React.DragEvent<HTMLDivElement>) => {
       e.preventDefault()
       e.dataTransfer.dropEffect = 'copy'
+      insertIndexRef.current = formFields.length
     },
-    []
+    [formFields.length]
   )
 
   const updateField = useCallback(
@@ -354,6 +402,7 @@ export function SimpleFormBuilder({
                   onFieldDuplicate={duplicateField}
                   onDrop={handleFormAreaDrop}
                   onDragOver={handleFormAreaDragOver}
+                  onInsertIndex={handleInsertIndex}
                   isDraggingFromPalette={isDraggingFromPalette}
                   dropHere={t('dropHere')}
                   dropHint={t('dropHint')}
@@ -376,6 +425,7 @@ interface FormAreaProps {
   onFieldDuplicate: (fieldId: string) => void
   onDrop: (e: React.DragEvent<HTMLDivElement>) => void
   onDragOver: (e: React.DragEvent<HTMLDivElement>) => void
+  onInsertIndex: (index: number) => void
   isDraggingFromPalette: boolean
   dropHere: string
   dropHint: string
@@ -390,6 +440,7 @@ function FormArea({
   onFieldDuplicate,
   onDrop,
   onDragOver,
+  onInsertIndex,
   isDraggingFromPalette,
   dropHere,
   dropHint,
@@ -426,7 +477,7 @@ function FormArea({
     >
       <SortableContext items={fields.map((f) => f.id)} strategy={rectSortingStrategy}>
         <div className='grid grid-cols-1 md:grid-cols-12 gap-4 items-start'>
-          {fields.map((field) => (
+          {fields.map((field, index) => (
             <SortableFieldItem
               key={field.id}
               field={field}
@@ -436,6 +487,13 @@ function FormArea({
               onUpdate={(updates) => onFieldUpdate(field.id, updates)}
               onDelete={() => onFieldDelete(field.id)}
               onDuplicate={() => onFieldDuplicate(field.id)}
+              onPaletteDragOver={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                const rect = event.currentTarget.getBoundingClientRect()
+                const after = event.clientY > rect.top + rect.height / 2
+                onInsertIndex(index + (after ? 1 : 0))
+              }}
             />
           ))}
         </div>
@@ -452,9 +510,10 @@ interface SortableFieldItemProps {
   onUpdate: (updates: Partial<SimpleFormField>) => void
   onDelete: () => void
   onDuplicate: () => void
+  onPaletteDragOver?: (event: React.DragEvent<HTMLDivElement>) => void
 }
 
-function SortableFieldItem({ field, isEditing, ...cardProps }: SortableFieldItemProps) {
+function SortableFieldItem({ field, isEditing, onPaletteDragOver, ...cardProps }: SortableFieldItemProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({ id: field.id, disabled: isEditing })
   const nodeRef = useRef<HTMLDivElement | null>(null)
@@ -474,6 +533,7 @@ function SortableFieldItem({ field, isEditing, ...cardProps }: SortableFieldItem
       className={`${isEditing ? 'col-span-1 md:col-span-12' : fieldWidthClass(field.width)} ${
         isDragging ? 'relative z-10 opacity-60' : ''
       }`}
+      onDragOver={onPaletteDragOver}
     >
       <FormFieldCard
         field={field}

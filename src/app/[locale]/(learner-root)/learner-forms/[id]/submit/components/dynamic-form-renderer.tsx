@@ -569,6 +569,8 @@ export function DynamicFormRenderer({
               <div key={field.id} className={fieldWidthClass(field.width)}>
                 {field.type === "richtext" ? (
                   <RichTextContent html={field.content} values={templateValues} />
+                ) : field.type === "spacer" ? (
+                  <div className="h-6" aria-hidden />
                 ) : (
                 <Controller
                   name={field.id}
@@ -608,12 +610,16 @@ export function DynamicFormRenderer({
                       case "table":
                         return (
                           <div className="space-y-2">
-                            <Label>
-                              {field.label}
-                              {field.required && (
-                                <span className="text-destructive ml-1">*</span>
-                              )}
-                            </Label>
+                            {field.content?.replace(/<[^>]*>/g, "").replace(/&nbsp;/gi, " ").trim() ? (
+                              <RichTextContent html={field.content} values={templateValues} />
+                            ) : field.label?.trim() ? (
+                              <Label>
+                                {field.label}
+                                {field.required && (
+                                  <span className="text-destructive ml-1">*</span>
+                                )}
+                              </Label>
+                            ) : null}
                             <TableField
                               config={field.table}
                               value={parseTableAnswer(controllerField.value)}
@@ -883,6 +889,7 @@ export function DynamicFormRenderer({
 
                       case "signature":
                         return (
+                          <>
                           <SignatureInput
                             name={field.id}
                             control={
@@ -903,6 +910,12 @@ export function DynamicFormRenderer({
                               false
                             }
                           />
+                          {field.signatureRole && user?.role !== field.signatureRole && (
+                            <p className="text-xs text-muted-foreground">
+                              {t("form.signatureRoleOnly", { role: field.signatureRole })}
+                            </p>
+                          )}
+                          </>
                         )
 
                       default:

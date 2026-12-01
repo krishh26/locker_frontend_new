@@ -16,7 +16,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import Image from "next/image";
 import type { FormField, SimpleFormField } from "@/store/api/forms/types";
 import { RichTextContent } from "./rich-text-content";
-import { fieldWidthClass, isTodayDateField } from "./field-types";
+import { fieldWidthClass, hasRichText, isTodayDateField } from "./field-types";
 import { getTodayDateValue } from "./preset-values";
 import { TableField } from "./table-field";
 import { parseTableAnswer } from "./table-utils";
@@ -106,6 +106,9 @@ export function FormFieldsRenderer({
                   case "richtext":
                     return <RichTextContent html={field.content} />;
 
+                  case "spacer":
+                    return <div className="h-6" aria-hidden />;
+
                   case "statement": {
                     const agreedText = fieldValue as string;
                     return (
@@ -131,12 +134,16 @@ export function FormFieldsRenderer({
                   case "table":
                     return (
                       <div className="space-y-2">
-                        <Label>
-                          {field.label}
-                          {field.required && (
-                            <span className="text-destructive ml-1">*</span>
-                          )}
-                        </Label>
+                        {hasRichText(field.content) ? (
+                          <RichTextContent html={field.content} />
+                        ) : field.label?.trim() ? (
+                          <Label>
+                            {field.label}
+                            {field.required && (
+                              <span className="text-destructive ml-1">*</span>
+                            )}
+                          </Label>
+                        ) : null}
                         <TableField
                           config={field.table}
                           value={parseTableAnswer(values[field.id])}

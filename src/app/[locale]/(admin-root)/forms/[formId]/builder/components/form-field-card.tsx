@@ -30,6 +30,7 @@ import { RichTextEditor } from "@/components/forms/rich-text-editor";
 import { RichTextContent } from "@/components/forms/rich-text-content";
 import {
   FIELD_WIDTHS,
+  SIGNATURE_ROLES,
   isDisplayOnlyField,
   isTodayDateField,
   type FieldWidth,
@@ -141,8 +142,14 @@ export function FormFieldCard({
         ) : (
           <p className="text-sm text-muted-foreground italic">{t("emptyTextBlock")}</p>
         );
+      case "spacer":
+        return (
+          <div className="h-8 rounded border border-dashed border-muted-foreground/40 bg-muted/40" />
+        );
       case "table":
         return (
+          <div className="space-y-2">
+            {field.content ? <RichTextContent html={field.content} /> : null}
           <TableField
             config={field.table}
             value={{}}
@@ -150,6 +157,7 @@ export function FormFieldCard({
             presetPlaceholder={presetLabel}
             idPrefix={field.id}
           />
+          </div>
         );
       case "statement":
         return (
@@ -337,12 +345,52 @@ export function FormFieldCard({
             )}
 
             {field.type === "table" && localField.table && (
+              <div className="space-y-3">
+                <div>
+                  <Label className="mb-2 block">{t("tableTitle")}</Label>
+                  <RichTextEditor
+                    value={localField.content || ""}
+                    onChange={(html) =>
+                      setLocalField((prev) => ({ ...prev, content: html }))
+                    }
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">{t("tableTitleHint")}</p>
+                </div>
+                <div>
+                  <Label className="mb-2 block">{t("tableLayout")}</Label>
+                  <TableEditor
+                    value={localField.table}
+                    onChange={(table) => setLocalField((prev) => ({ ...prev, table }))}
+                  />
+                </div>
+              </div>
+            )}
+
+            {field.type === "signature" && (
               <div>
-                <Label className="mb-2 block">{t("tableLayout")}</Label>
-                <TableEditor
-                  value={localField.table}
-                  onChange={(table) => setLocalField((prev) => ({ ...prev, table }))}
-                />
+                <Label>{t("signatureRole")}</Label>
+                <Select
+                  value={localField.signatureRole || "any"}
+                  onValueChange={(value) =>
+                    setLocalField({
+                      ...localField,
+                      signatureRole: value === "any" ? undefined : value,
+                    })
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="any">{t("signatureRoleAny")}</SelectItem>
+                    {SIGNATURE_ROLES.map((role) => (
+                      <SelectItem key={role} value={role}>
+                        {t(`signatureRoles.${role}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground mt-1">{t("signatureRoleHint")}</p>
               </div>
             )}
 
@@ -455,11 +503,14 @@ export function FormFieldCard({
                 <span />
               ) : isDisplayOnly ? (
                 <span className="text-xs text-muted-foreground">
-                  {t("textBlockTag")}: {field.label}
+                  {field.type === "spacer" ? t("gapTag") : t("textBlockTag")}: {field.label}
                 </span>
               ) : (
                 <Label className="text-sm font-medium">
                   {field.label}
+                  {field.type === "signature" && field.signatureRole
+                    ? ` (${t(`signatureRoles.${field.signatureRole as "Learner"}`)})`
+                    : ""}
                   {field.required && (
                     <span className="text-destructive ml-1">*</span>
                   )}

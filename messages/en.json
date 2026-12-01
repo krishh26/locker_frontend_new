@@ -1263,9 +1263,13 @@
           "date": "Date",
           "file": "File Upload",
           "signature": "Signature",
+          "signatureLearner": "Learner Signature",
+          "signatureAssessor": "Assessor Signature",
+          "signatureEmployer": "Employer Signature",
           "richtext": "Text Block",
           "table": "Table",
-          "statement": "Statement Checkbox"
+          "statement": "Statement Checkbox",
+          "spacer": "Gap"
         },
         "defaultLabels": {
           "text": "Full Name",
@@ -1279,7 +1283,11 @@
           "date": "Date",
           "file": "Upload File",
           "signature": "Signature",
+          "signatureLearner": "Learner Signature",
+          "signatureAssessor": "Assessor Signature",
+          "signatureEmployer": "Employer Signature",
           "default": "Field Label",
+          "spacer": "Gap",
           "richtext": "Text Block",
           "table": "Table",
           "statement": "Declaration"
@@ -1377,7 +1385,18 @@
         "tableLayout": "Table Layout",
         "statementText": "Statement",
         "statementPlaceholder": "e.g. I {learner_name} have read all policies",
-        "variablesHint": "Variables like {learner_name} are replaced with real details when the form is filled in."
+        "variablesHint": "Variables like {learner_name} are replaced with real details when the form is filled in.",
+        "gapTag": "Gap",
+        "tableTitle": "Formatted title",
+        "tableTitleHint": "Optional. Use this when the title needs bold or other formatting. It is shown instead of the plain label. Leave both blank to show the table with no title.",
+        "signatureRole": "Who can sign",
+        "signatureRoleAny": "Anyone with access to the form",
+        "signatureRoleHint": "Only this role can draw on this signature. Other people see it locked.",
+        "signatureRoles": {
+          "Learner": "Learner",
+          "Assessor": "Assessor",
+          "Employer": "Employer"
+        }
       },
       "tableEditor": {
         "showHeader": "Show header row",
@@ -3556,6 +3575,7 @@
     "form": {
       "noFields": "No fields added to the form.",
       "lockedMessage": "This form is currently locked and cannot be edited. If you need to make changes, please contact your trainer or administrator for assistance.",
+      "signatureRoleOnly": "Only the {role} can sign this field.",
       "clearForm": "Clear Form",
       "saveAsDraft": "Save as Draft",
       "saving": "Saving...",
@@ -4788,6 +4808,14 @@
       "selectOrganisation": "Select organisation",
       "allOrganisations": "All organisations",
       "organisationHelp": "Choose \"All organisations\" to make this course available to every organisation.",
+      "templateLabel": "Create from existing course",
+      "templatePlaceholder": "Select a course",
+      "templateNone": "Create from scratch",
+      "templateHelp": "Choosing a course fills this form as a starting point. Saving creates a new course and leaves the original unchanged.",
+      "templateLoading": "Loading course details...",
+      "templateEmpty": "No existing courses of this type to copy.",
+      "templateListFailed": "Could not load the course list.",
+      "templateLoadFailed": "Could not load that course. Try another one.",
       "courseTypeBadge": "Course Type: {label}",
       "back": "Back",
       "next": "Next",

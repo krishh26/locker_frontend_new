@@ -389,6 +389,15 @@ input[type=number]::-webkit-outer-spin-button {
 .rich-text-content > * + * {
   margin-top: 0.5rem;
 }
+/* A blank line is an empty paragraph. Keep it shorter than a full block gap.
+   Soft wraps stay on line-height above. */
+.rich-text-content > p:empty {
+  margin-top: 0.15rem;
+  line-height: 0.55;
+}
+.rich-text-content > p:empty + * {
+  margin-top: 0.15rem;
+}
 .rich-text-content h1 {
   font-size: 1.5rem;
   font-weight: 700;

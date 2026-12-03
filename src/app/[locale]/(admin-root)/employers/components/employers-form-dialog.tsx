@@ -410,9 +410,9 @@ export function EmployersFormDialog({
                 </Label>
                 <Input
                   id="msi_employer_id"
-                  type="number"
+                  type="text"
                   {...form.register("msi_employer_id")}
-                  placeholder="Enter ID"
+                  placeholder="e.g. EMP001"
                 />
                 {form.formState.errors.msi_employer_id && (
                   <p className="text-sm text-destructive">

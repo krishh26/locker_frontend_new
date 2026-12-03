@@ -50,6 +50,7 @@ import { auditLogApi } from "@/store/api/audit-logs/auditLogApi"
 import { accessControlApi } from "@/store/api/access-control/accessControlApi"
 import { accountManagerApi } from "@/store/api/account-manager/accountManagerApi"
 import { systemAdminApi } from "@/store/api/system-admin/systemAdminApi"
+import { aiApi } from "@/store/api/ai/aiApi"
 
 
 // Import all slices here
@@ -114,6 +115,7 @@ export const rootReducer = combineReducers({
     [accessControlApi.reducerPath]: accessControlApi.reducer,
     [accountManagerApi.reducerPath]: accountManagerApi.reducer,
     [systemAdminApi.reducerPath]: systemAdminApi.reducer,
+    [aiApi.reducerPath]: aiApi.reducer,
     auth: authReducer,
   skillsScan: skillsScanReducer,
   survey: surveyReducer,
@@ -175,5 +177,6 @@ export const concatMiddleware: Middleware[] = [
   accessControlApi.middleware,
   accountManagerApi.middleware,
   systemAdminApi.middleware,
+  aiApi.middleware,
   cacheSyncMiddleware,
 ]

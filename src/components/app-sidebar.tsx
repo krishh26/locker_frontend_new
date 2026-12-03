@@ -31,6 +31,7 @@ import {
   MapPin,
   CreditCard,
   DollarSign,
+  Sparkles,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Link } from '@/i18n/navigation'
@@ -312,6 +313,11 @@ const data: {
           title: 'Surveys',
           url: '/surveys',
           icon: ClipboardList,
+        },
+        {
+          title: 'AI Assistant',
+          url: '/assistant',
+          icon: Sparkles,
         },
         {
           title: 'Quality Assurance',
@@ -777,6 +783,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           return tSidebar('items.courseBuilder')
         case 'Surveys':
           return tSidebar('items.surveys')
+        case 'AI Assistant':
+          return tSidebar('items.aiAssistant')
         case 'Funding Bands':
           return tSidebar('items.fundingBands')
         case 'Trainer Risk Rating':

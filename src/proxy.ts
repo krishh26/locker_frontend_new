@@ -20,6 +20,7 @@ const PROTECTED_PATH_PREFIXES = [
   "/skills-scan",
   "/forms",
   "/surveys",
+  "/assistant",
   "/demo",
   "/users",
   "/employers",

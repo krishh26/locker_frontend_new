@@ -194,6 +194,10 @@ const routeRoleRules: RouteRule[] = [
     roles: R.adminWith("Learner", "Trainer"),
   },
   {
+    pattern: /^\/assistant(?:\/|$)/,
+    roles: R.admin(),
+  },
+  {
     pattern: /^\/evidence-library(?:\/|$)/,
     roles: R.adminWith("Learner", "Trainer","Employer","IQA","LIQA","Trainer"),
   },

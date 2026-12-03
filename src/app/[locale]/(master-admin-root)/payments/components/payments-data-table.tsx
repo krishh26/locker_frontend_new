@@ -78,7 +78,13 @@ export function PaymentsDataTable() {
   const { data: orgsData } = useGetOrganisationsQuery()
 
   const payments = useMemo(() => paymentsData?.data || [], [paymentsData])
-  const organisations = useMemo(() => orgsData?.data || [], [orgsData])
+  const organisations = useMemo(
+    () =>
+      [...(orgsData?.data || [])].sort((a, b) =>
+        (a.name ?? "").localeCompare(b.name ?? "", undefined, { sensitivity: "base" }),
+      ),
+    [orgsData],
+  )
   const orgMap = useMemo(() => new Map(organisations.map((org: { id: number; name: string }) => [org.id, org.name])), [organisations])
 
   // Apply client-side filters (for invoice number search)

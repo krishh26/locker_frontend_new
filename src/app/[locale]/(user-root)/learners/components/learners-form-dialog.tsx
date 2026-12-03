@@ -37,6 +37,7 @@ import { useGetEmployersQuery } from "@/store/api/employer/employerApi";
 import { useAppSelector } from "@/store/hooks";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { compareLabels } from "@/lib/utils";
 
 // Funding body options from constants
 const fundingBodies = [
@@ -209,7 +210,9 @@ export function LearnersFormDialog({
     { page: 1, page_size: 100 },
     { skip: !open }
   );
-  const employerOptions = employersData?.data ?? [];
+  const employerOptions = [...(employersData?.data ?? [])].sort((a, b) =>
+    compareLabels(a.employer_name, b.employer_name),
+  );
 
   const form = useForm<CreateLearnerFormValues | UpdateLearnerFormValues>({
     resolver: zodResolver(isEditMode ? updateLearnerSchema : createLearnerSchema),
@@ -289,7 +292,9 @@ export function LearnersFormDialog({
   const currentOrg =
     assignedOrganisations.find((o) => o.id === selectedOrgId) ??
     assignedOrganisations[0];
-  const centreOptions: AssignedCentreOption[] = currentOrg?.centres ?? [];
+  const centreOptions: AssignedCentreOption[] = [...(currentOrg?.centres ?? [])].sort(
+    (a, b) => compareLabels(a.name, b.name),
+  );
 
   const onSubmit = async (values: CreateLearnerFormValues | UpdateLearnerFormValues) => {
     try {

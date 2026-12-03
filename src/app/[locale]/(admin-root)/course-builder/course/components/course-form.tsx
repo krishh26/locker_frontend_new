@@ -45,7 +45,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+import { cn, compareLabels } from "@/lib/utils";
 import { removeEmptyStrings } from "../constants/course-constants";
 import { isForbiddenError } from "@/store/api/baseQuery";
 import { useCourseAutosave } from "../hooks/use-course-autosave";
@@ -160,7 +160,9 @@ export function CourseForm({ courseType, courseId, initialStep, isViewMode = fal
     { page: 1, limit: 500 },
     { skip: !isMasterAdmin(authUser) || isEditMode }
   );
-  const organisations = organisationsData?.data ?? [];
+  const organisations = [...(organisationsData?.data ?? [])].sort((a, b) =>
+    compareLabels(a.name, b.name),
+  );
 
   // Transform gateway courses data to match GatewayCourse interface
   const gatewayCourses: GatewayCourse[] = gatewayCoursesData?.data?.map((course) => ({

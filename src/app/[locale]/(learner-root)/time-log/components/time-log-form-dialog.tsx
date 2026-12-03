@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useCallback, useMemo } from "react";
+import { compareLabels } from "@/lib/utils";
 import {
   Dialog,
   DialogContent,
@@ -388,11 +389,17 @@ export function TimeLogFormDialog({
             label: string;
             units: CourseUnitOption[];
           } => Boolean(course),
-        ),
+        )
+        .sort((a, b) => compareLabels(a.label, b.label)),
     [learnerCourses],
   );
   const isLoadingCourses = false;
-  const trainers = usersData?.data || [];
+  const trainers = [...(usersData?.data || [])].sort((a, b) =>
+    compareLabels(
+      `${a.first_name ?? ""} ${a.last_name ?? ""}`,
+      `${b.first_name ?? ""} ${b.last_name ?? ""}`,
+    ),
+  );
 
   const isLoading = isCreating || isUpdating;
 

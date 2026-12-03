@@ -9,6 +9,17 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+/** Case-insensitive A–Z compare for dropdown labels. */
+export function compareLabels(
+  a: string | null | undefined,
+  b: string | null | undefined,
+) {
+  return (a ?? "").localeCompare(b ?? "", undefined, {
+    sensitivity: "base",
+    numeric: true,
+  })
+}
+
 export function extractBaseQueryErrorMessage(
   error: FetchBaseQueryError,
 ): string | null {

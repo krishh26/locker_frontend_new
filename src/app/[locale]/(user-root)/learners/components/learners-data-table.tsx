@@ -84,7 +84,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Users } from "lucide-react";
 import { DataTablePagination } from "@/components/data-table-pagination";
 import { useAppSelector } from "@/store/hooks";
-import { cn } from "@/lib/utils";
+import { cn, compareLabels } from "@/lib/utils";
 import { buildLearnerManagementCsv } from "../utils/learner-management-csv-export";
 import Link from "next/link";
 import { useCachedCoursesList } from "@/store/hooks/useCachedCoursesList";
@@ -169,8 +169,12 @@ export function LearnersDataTable() {
     { skip: !isAdmin || isEqa } // Only fetch for Admin, not EQA
   );
 
-  const courseOptions = coursesData?.data ?? [];
-  const employerOptions = employersData?.data ?? [];
+  const courseOptions = [...(coursesData?.data ?? [])].sort((a, b) =>
+    compareLabels(getCourseLabel(a), getCourseLabel(b)),
+  );
+  const employerOptions = [...(employersData?.data ?? [])].sort((a, b) =>
+    compareLabels(a.employer_name, b.employer_name),
+  );
 
   // Unified filters for all roles using the same API with server-side pagination and meta=true
   const unifiedFilters: LearnerFilters = useMemo(() => {

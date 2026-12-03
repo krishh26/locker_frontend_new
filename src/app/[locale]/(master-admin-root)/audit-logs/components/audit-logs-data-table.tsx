@@ -83,12 +83,20 @@ export function AuditLogsDataTable() {
   const { data: orgsData } = useGetOrganisationsQuery()
 
   const logs = useMemo(() => logsData?.data || [], [logsData])
-  const organisations = useMemo(() => orgsData?.data || [], [orgsData])
+  const organisations = useMemo(
+    () =>
+      [...(orgsData?.data || [])].sort((a, b) =>
+        (a.name ?? "").localeCompare(b.name ?? "", undefined, { sensitivity: "base" }),
+      ),
+    [orgsData],
+  )
   const orgMap = useMemo(() => new Map(organisations.map((org: { id: number; name: string }) => [org.id, org.name])), [organisations])
 
   // Get unique actions for filter (use actionType from backend)
   const uniqueActions = useMemo(() => {
-    return Array.from(new Set(logs.map((log: AuditLog) => log.actionType))) as string[]
+    return (Array.from(new Set(logs.map((log: AuditLog) => log.actionType))) as string[]).sort(
+      (a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }),
+    )
   }, [logs])
 
   // Apply client-side filters (for user/details search)

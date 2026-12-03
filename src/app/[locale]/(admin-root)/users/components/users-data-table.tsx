@@ -125,7 +125,9 @@ export function UsersDataTable() {
       { skip: !showOrganisationFilter },
     );
 
-  const organisations = organisationsData?.data ?? [];
+  const organisations = [...(organisationsData?.data ?? [])].sort((a, b) =>
+    (a.name ?? "").localeCompare(b.name ?? "", undefined, { sensitivity: "base" }),
+  );
 
   const handleSearch = useCallback(() => {
     setFilters((prev) => ({

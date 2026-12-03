@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/command"
 import { useGetCoursesQuery } from "@/store/api/course/courseApi"
 import { getCourseLabel } from "@/utils/course-label"
+import { compareLabels } from "@/lib/utils"
 
 interface CourseAutocompleteProps {
   value?: string | string[]
@@ -58,7 +59,9 @@ export function CourseAutocomplete({
 
   // Get all active courses from response (defense-in-depth if BE omits status filter)
   const allCourses = React.useMemo(() => {
-    return (coursesData?.data || []).filter((course) => course.active !== false)
+    return (coursesData?.data || [])
+      .filter((course) => course.active !== false)
+      .sort((a, b) => compareLabels(getCourseLabel(a), getCourseLabel(b)))
   }, [coursesData])
 
   const selectableCourses = React.useMemo(() => {

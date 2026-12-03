@@ -37,6 +37,7 @@ import type { Session } from "@/store/api/session/types"
 import { toast } from "sonner"
 import MultipleSelector, { type Option } from "@/components/ui/multi-select"
 import { useTranslations } from "next-intl"
+import { compareLabels } from "@/lib/utils"
 
 const sessionSchema = z.object({
   trainer_id: z.string().min(1, {
@@ -109,10 +110,17 @@ export function SessionDialog({
   // Convert learners data to Option format for MultipleSelector
   const learnerOptions: Option[] = React.useMemo(() => {
     return (
-      learnersData?.data?.map((learner) => ({
-        value: learner.learner_id.toString(),
-        label: `${learner.first_name} ${learner.last_name}`,
-      })) || []
+      [...(learnersData?.data ?? [])]
+        .sort((a, b) =>
+          compareLabels(
+            `${a.first_name} ${a.last_name}`,
+            `${b.first_name} ${b.last_name}`,
+          ),
+        )
+        .map((learner) => ({
+          value: learner.learner_id.toString(),
+          label: `${learner.first_name} ${learner.last_name}`,
+        }))
     )
   }, [learnersData])
 
@@ -295,7 +303,14 @@ export function SessionDialog({
                         {t("sessionDialog.loading")}
                       </SelectItem>
                     ) : (
-                      trainersData?.data?.map((trainer) => (
+                      [...(trainersData?.data ?? [])]
+                        .sort((a, b) =>
+                          compareLabels(
+                            `${a.first_name} ${a.last_name}`,
+                            `${b.first_name} ${b.last_name}`,
+                          ),
+                        )
+                        .map((trainer) => (
                         <SelectItem
                           key={trainer.user_id}
                           value={trainer.user_id.toString()}

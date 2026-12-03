@@ -41,9 +41,12 @@ import {
 } from "@/components/forms/field-types"
 import {
   buildCoursePresetMap,
+  buildLearnerPresetMap,
   buildLineManagerPresetMap,
   getTodayDateValue,
 } from "@/components/forms/preset-values"
+import { useGetLearnerDetailsQuery } from "@/store/api/learner/learnerApi"
+import { withActiveLearnerData } from "@/store/api/learner/filter-active-courses"
 import { TableField } from "@/components/forms/table-field"
 import { StatementField } from "@/components/forms/statement-field"
 import { useTemplateResolver } from "@/components/forms/template-variables"
@@ -61,6 +64,8 @@ interface DynamicFormRendererProps {
   formName?: string
   description?: string
   fields: FormField[]
+  /** Called after a successful submit/draft save to leave the page */
+  onDone?: () => void
 }
 
 const getDynamicZodSchema = (
@@ -147,6 +152,7 @@ export function DynamicFormRenderer({
   formName,
   description,
   fields: allFields,
+  onDone,
 }: DynamicFormRendererProps) {
   const fields = useMemo(
     () => allFields.filter((field) => !isDisplayOnlyField(field.type)),
@@ -193,43 +199,69 @@ export function DynamicFormRenderer({
     }, {} as Record<string, FieldValue>),
   })
 
+  // Auto-fill for the learner themselves, or for trainer/admin viewing a learner
+  // (the learner dashboard stores the viewed learner in auth.learner).
+  const canAutofill = user?.role === "Learner" || !!learner
+
+  // The persisted auth.learner can be stale (or missing course/trainer data), so always
+  // load the learner's current record and fall back to the stored copy while it loads.
+  const learnerIdRaw = user?.role === "Learner" ? user?.learner_id : learner?.learner_id
+  const learnerId = Number(learnerIdRaw)
+  const { data: learnerDetails } = useGetLearnerDetailsQuery(learnerId, {
+    skip: !Number.isFinite(learnerId) || learnerId <= 0,
+    refetchOnMountOrArgChange: true,
+  })
+  const presetLearner = useMemo(
+    () => (learnerDetails?.data ? withActiveLearnerData(learnerDetails.data) : learner),
+    [learnerDetails, learner]
+  )
+
   const presetMap = useMemo(() => {
     const map: Record<string, string | number | null | undefined> = {}
     if (!user) return map
 
-    map.learnerFullName =
-      `${user.first_name || ""} ${user.last_name || ""}`.trim() || undefined
-    map.LearnerEmail = typeof user.email === "string" ? user.email : undefined
-    map.LearnerPhoneNumber =
-      typeof user.mobile === "string" ? user.mobile : undefined
+    // Prefer the learner record so trainer/admin get the learner's details, not their own.
+    const source = presetLearner ?? (user.role === "Learner" ? user : null)
+    if (!source) return map
 
-    if (learner) {
-      Object.keys(learner).forEach((key) => {
-        const value = (learner as Record<string, unknown>)[key]
+    map.learnerFullName =
+      `${source.first_name || ""} ${source.last_name || ""}`.trim() || undefined
+    map.LearnerEmail = typeof source.email === "string" ? source.email : undefined
+    map.LearnerPhoneNumber =
+      typeof source.mobile === "string" ? source.mobile : undefined
+
+    if (presetLearner) {
+      Object.keys(presetLearner).forEach((key) => {
+        const value = (presetLearner as Record<string, unknown>)[key]
         if (typeof value === "string" || typeof value === "number") {
           map[key] = value
         } else if (value === null || value === undefined) {
           map[key] = value
         }
       })
-      Object.assign(map, buildCoursePresetMap(learner), buildLineManagerPresetMap(learner))
+      Object.assign(
+        map,
+        buildLearnerPresetMap(presetLearner),
+        buildCoursePresetMap(presetLearner),
+        buildLineManagerPresetMap(presetLearner)
+      )
     }
     return map
-  }, [user, learner])
+  }, [user, presetLearner])
 
   const resolveTemplate = useTemplateResolver()
   const templateValues = useMemo(
-    () => (user?.role === "Learner" ? presetMap : {}),
-    [presetMap, user?.role]
+    () => (canAutofill ? presetMap : {}),
+    [presetMap, canAutofill]
   )
 
-  // Learner data only auto-fills for the learner themselves; today's date applies to everyone.
+  // Learner data auto-fills when a learner is in context; today's date applies to everyone.
   const getTablePresetValues = useCallback(
     () => ({
-      ...(user?.role === "Learner" ? presetMap : {}),
+      ...(canAutofill ? presetMap : {}),
       [TODAY_DATE_PRESET]: getTodayDateValue(),
     }),
-    [presetMap, user?.role]
+    [presetMap, canAutofill]
   )
 
   // Apply preset values and form data
@@ -243,7 +275,7 @@ export function DynamicFormRenderer({
 
       if (field.type === "table") {
         defaultValue = {}
-      } else if (user.role === "Learner" && field.presetField) {
+      } else if (canAutofill && field.presetField) {
         const presetValue = presetMap[field.presetField]
         if (presetValue !== undefined && presetValue !== null) {
           defaultValue = String(presetValue)
@@ -311,7 +343,7 @@ export function DynamicFormRenderer({
     })
 
     reset(defaultValues)
-  }, [fields, formDataDetails, user, presetMap, getTablePresetValues, reset, isLocked])
+  }, [fields, formDataDetails, user, canAutofill, presetMap, getTablePresetValues, reset, isLocked])
 
   const onSubmit = async (data: Record<string, unknown>) => {
     if (!user?.user_id) return
@@ -370,7 +402,8 @@ export function DynamicFormRenderer({
 
       if (user.role === "Learner") {
         setTimeout(() => {
-          router.push("/learner-forms")
+          if (onDone) onDone()
+          else router.push("/learner-forms")
         }, 2000)
       }
     } catch (error: unknown) {
@@ -437,7 +470,8 @@ export function DynamicFormRenderer({
 
       toast.success(t("toast.draftSuccess"))
       setTimeout(() => {
-        router.push("/learner-forms")
+        if (onDone) onDone()
+        else router.push("/learner-forms")
       }, 2000)
     } catch (error: unknown) {
       const errorMessage =

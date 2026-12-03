@@ -66,7 +66,11 @@ const createEmployerSchema = z.object({
   organisation_id: z.number().min(1, "Organisation is required"),
   centre_id: z.number().min(1, "Centre is required"),
   employer_name: z.string().min(1, "Company Name is required"),
-  msi_employer_id: z.string().min(1, "MIS ID is required"),
+  msi_employer_id: z
+    .string()
+    .trim()
+    .min(1, "MIS ID is required")
+    .max(50, "MIS ID must be 50 characters or fewer"),
   business_department: z.string().optional(),
   business_location: z.string().optional(),
   branch_code: z.string().optional(),
@@ -410,10 +414,14 @@ export function EmployersFormDialog({
                 </Label>
                 <Input
                   id="msi_employer_id"
-                  type="number"
+                  type="text"
                   {...form.register("msi_employer_id")}
-                  placeholder="Enter ID"
+                  placeholder="e.g. E10234"
+                  autoComplete="off"
                 />
+                <p className="text-xs text-muted-foreground">
+                  Your organisation&apos;s own employer reference. Any letters and numbers are accepted — Locker does not require a fixed format.
+                </p>
                 {form.formState.errors.msi_employer_id && (
                   <p className="text-sm text-destructive">
                     {form.formState.errors.msi_employer_id.message}

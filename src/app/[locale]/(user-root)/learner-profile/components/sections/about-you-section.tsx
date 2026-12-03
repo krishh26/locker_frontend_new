@@ -3,10 +3,17 @@
 import { formatDateUK } from "@/utils/date-format"
 import { useRef, useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
-import { useFormContext } from "react-hook-form";
+import { Controller, useFormContext } from "react-hook-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { useUploadLearnerAvatarMutation } from "@/store/api/learner/learnerApi";
 import { getRandomColor } from "@/app/[locale]/(learner-root)/forum/utils/randomColor";
@@ -16,6 +23,7 @@ import type { LearnerData } from "@/store/api/learner/types";
 import { MAX_UPLOAD_FILE_SIZE_BYTES } from "@/lib/upload-limits";
 import {
   ETHNICITY_OPTIONS,
+  GENDER_OPTIONS,
   LEARNER_DISABILITY_OPTIONS,
   LEARNING_DIFFICULTY_OPTIONS,
 } from "@/config/learner-profile-dropdowns";
@@ -334,10 +342,30 @@ export function AboutYouSection({ learner, canEdit = false }: AboutYouSectionPro
             <Label className="text-sm font-medium">{t("sections.aboutYou.gender")}</Label>
             {canEdit ? (
               <>
-                <Input
-                  type="text"
-                  {...form.register("gender")}
-                  className="min-h-10"
+                <Controller
+                  control={form.control}
+                  name="gender"
+                  render={({ field }) => {
+                    const value = typeof field.value === "string" ? field.value : "";
+                    const options =
+                      value && !(GENDER_OPTIONS as readonly string[]).includes(value)
+                        ? [value, ...GENDER_OPTIONS]
+                        : [...GENDER_OPTIONS];
+                    return (
+                      <Select value={value} onValueChange={field.onChange}>
+                        <SelectTrigger className="min-h-10 w-full">
+                          <SelectValue placeholder="Select gender" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {options.map((option) => (
+                            <SelectItem key={option} value={option}>
+                              {option}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    );
+                  }}
                 />
                 {form.formState.errors.gender && (
                   <p className="text-destructive text-sm">

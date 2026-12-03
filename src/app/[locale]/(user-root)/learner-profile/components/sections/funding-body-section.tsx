@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/select";
 import type { LearnerData } from "@/store/api/learner/types";
 import { AWARDING_BODY_OPTIONS } from "@/app/[locale]/(admin-root)/course-builder/course/constants/course-constants";
+import { FUNDING_BODY_OPTIONS } from "@/config/learner-profile-dropdowns";
 
 interface FundingBodySectionProps {
   learner: LearnerData;
@@ -51,10 +52,30 @@ export function FundingBodySection({ learner, canEdit = false }: FundingBodySect
             <Label className="text-sm font-medium">{t("sections.fundingBody.fundingBody")}</Label>
             {canEdit ? (
               <>
-                <Input
-                  type="text"
-                  {...form.register("funding_body")}
-                  className="min-h-10"
+                <Controller
+                  control={form.control}
+                  name="funding_body"
+                  render={({ field }) => {
+                    const value = typeof field.value === "string" ? field.value : "";
+                    const options =
+                      value && !(FUNDING_BODY_OPTIONS as readonly string[]).includes(value)
+                        ? [value, ...FUNDING_BODY_OPTIONS]
+                        : [...FUNDING_BODY_OPTIONS];
+                    return (
+                      <Select value={value} onValueChange={field.onChange}>
+                        <SelectTrigger className="min-h-10 w-full">
+                          <SelectValue placeholder="Select funding body" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {options.map((body) => (
+                            <SelectItem key={body} value={body}>
+                              {body}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    );
+                  }}
                 />
                 {form.formState.errors.funding_body && (
                   <p className="text-destructive text-sm">

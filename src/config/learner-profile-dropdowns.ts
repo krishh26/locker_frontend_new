@@ -14,27 +14,27 @@ export interface LearnerProfileSelectOption {
   labelKey?: string
 }
 
-/** Ethnicity — populate when DA provides list */
+/** Ethnicity — ILR codes, shown A–Z by label */
 export const ETHNICITY_OPTIONS: LearnerProfileSelectOption[] = [
-  { value: "31", label: "English / Welsh / Scottish / Northern Irish / British" },
-  { value: "32", label: "Irish" },
-  { value: "33", label: "Gypsy or Irish Traveller" },
-  { value: "34", label: "Any Other White background" },
-  { value: "35", label: "White and Black Caribbean" },
-  { value: "36", label: "White and Black African" },
-  { value: "37", label: "White and Asian" },
-  { value: "38", label: "Any Other Mixed / multiple ethnic background" },
-  { value: "39", label: "Indian" },
-  { value: "40", label: "Pakistani" },
-  { value: "41", label: "Bangladeshi" },
-  { value: "42", label: "Chinese" },
-  { value: "43", label: "Any other Asian background" },
   { value: "44", label: "African" },
-  { value: "45", label: "Caribbean" },
+  { value: "43", label: "Any other Asian background" },
   { value: "46", label: "Any other Black / African / Caribbean background" },
-  { value: "47", label: "Arab" },
   { value: "98", label: "Any other ethnic group" },
+  { value: "38", label: "Any Other Mixed / multiple ethnic background" },
+  { value: "34", label: "Any Other White background" },
+  { value: "47", label: "Arab" },
+  { value: "41", label: "Bangladeshi" },
+  { value: "45", label: "Caribbean" },
+  { value: "42", label: "Chinese" },
+  { value: "31", label: "English / Welsh / Scottish / Northern Irish / British" },
+  { value: "33", label: "Gypsy or Irish Traveller" },
+  { value: "39", label: "Indian" },
+  { value: "32", label: "Irish" },
   { value: "99", label: "Not provided / Refused" },
+  { value: "40", label: "Pakistani" },
+  { value: "37", label: "White and Asian" },
+  { value: "36", label: "White and Black African" },
+  { value: "35", label: "White and Black Caribbean" },
 ]
 
 /**
@@ -42,28 +42,32 @@ export const ETHNICITY_OPTIONS: LearnerProfileSelectOption[] = [
  * Codes 1–3 are "NO LONGER IN USE" and are intentionally omitted.
  */
 export const LLDD_OPTIONS: LearnerProfileSelectOption[] = [
-  { value: "4", label: "Vision impairment" },
-  { value: "5", label: "Hearing impairment" },
+  { value: "15", label: "Asperger's syndrome" },
+  { value: "14", label: "Autism spectrum disorder" },
   { value: "6", label: "Disability affecting mobility" },
-  { value: "7", label: "Profound complex disabilities" },
-  { value: "8", label: "Social and emotional difficulties" },
+  { value: "13", label: "Dyscalculia" },
+  { value: "12", label: "Dyslexia" },
+  { value: "5", label: "Hearing impairment" },
   { value: "9", label: "Mental health difficulty" },
   { value: "10", label: "Moderate learning difficulty" },
-  { value: "11", label: "Severe learning difficulty" },
-  { value: "12", label: "Dyslexia" },
-  { value: "13", label: "Dyscalculia" },
-  { value: "14", label: "Autism spectrum disorder" },
-  { value: "15", label: "Asperger's syndrome" },
-  { value: "16", label: "Temporary disability after illness (for example post-viral) or accident" },
-  { value: "17", label: "Speech, Language and Communication Needs" },
+  { value: "99", label: "Not provided" },
+  { value: "97", label: "Other disability" },
+  { value: "96", label: "Other learning difficulty" },
+  { value: "95", label: "Other medical condition (for example epilepsy, asthma, diabetes)" },
   { value: "93", label: "Other physical disability" },
   { value: "94", label: "Other specific learning difficulty (e.g. Dyspraxia)" },
-  { value: "95", label: "Other medical condition (for example epilepsy, asthma, diabetes)" },
-  { value: "96", label: "Other learning difficulty" },
-  { value: "97", label: "Other disability" },
   { value: "98", label: "Prefer not to say" },
-  { value: "99", label: "Not provided" },
+  { value: "7", label: "Profound complex disabilities" },
+  { value: "11", label: "Severe learning difficulty" },
+  { value: "8", label: "Social and emotional difficulties" },
+  { value: "17", label: "Speech, Language and Communication Needs" },
+  { value: "16", label: "Temporary disability after illness (for example post-viral) or accident" },
+  { value: "4", label: "Vision impairment" },
 ]
+
+export const GENDER_OPTIONS = ["Male", "Female", "Non-Binary", "Other"] as const
+
+export const FUNDING_BODY_OPTIONS = ["DfE", "Private", "Other"] as const
 
 /** Learner disability — LLDD list */
 export const LEARNER_DISABILITY_OPTIONS: LearnerProfileSelectOption[] = LLDD_OPTIONS

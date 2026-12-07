@@ -40,31 +40,7 @@ import { useTranslations } from "next-intl";
 import { compareLabels } from "@/lib/utils";
 
 // Funding body options from constants
-const fundingBodies = [
-  "Advance Learning Loan",
-  "Bursary",
-  "Commercial",
-  "Community Learning",
-  "EFA",
-  "Employer",
-  "ESF",
-  "ESFA",
-  "Fee Waiver",
-  "FWDF",
-  "ITA",
-  "Levy",
-  "MA Fully Funded",
-  "MA-Employer",
-  "Non-Levy",
-  "Other",
-  "SAAS",
-  "SAAS-Employer",
-  "SAAS-Self",
-  "SDS",
-  "Self",
-  "SFA",
-  "Student Loan",
-];
+const fundingBodies = ["DfE", "Private", "Other"];
 
 const fundingBodyLabelKeyMap: Record<string, string> = {
   "Advance Learning Loan": "fundingBodyOptions.advanceLearningLoan",

@@ -50,7 +50,7 @@ export function QualificationUnitsModulesStep({
   const t = useTranslations("courseBuilder");
   const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set());
 
-  const { fields, append, remove } = useFieldArray({
+  const { fields, append, insert, remove } = useFieldArray({
     control,
     name: "units",
   });
@@ -61,18 +61,40 @@ export function QualificationUnitsModulesStep({
     defaultValue: [],
   });
 
+  const createUnit = () => ({
+    id: Date.now(),
+    title: "",
+    mandatory: true,
+    unit_ref: "",
+    level: null,
+    glh: null,
+    credit_value: null,
+    subUnit: [],
+  });
+
+  const shiftExpandedRows = (from: number, delta: 1 | -1) => {
+    setExpandedRows((current) => {
+      const next = new Set<number>();
+      current.forEach((row) => {
+        if (delta < 0 && row === from) return;
+        next.add(row > from ? row + delta : row);
+      });
+      return next;
+    });
+  };
+
   const handleAddUnit = () => {
-    const newUnit = {
-      id: Date.now(),
-      title: "",
-      mandatory: true,
-      unit_ref: "",
-      level: null,
-      glh: null,
-      credit_value: null,
-      subUnit: [],
-    };
-    append(newUnit, { shouldFocus: false });
+    append(createUnit(), { shouldFocus: false });
+  };
+
+  const handleInsertUnit = (index: number) => {
+    insert(index + 1, createUnit(), { shouldFocus: false });
+    shiftExpandedRows(index, 1);
+  };
+
+  const handleRemoveUnit = (index: number) => {
+    shiftExpandedRows(index, -1);
+    remove(index);
   };
 
   const toggleRow = (index: number) => {
@@ -279,15 +301,27 @@ export function QualificationUnitsModulesStep({
                           />
                         </TableCell>
                         <TableCell className="text-center">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            type="button"
-                            onClick={() => remove(index)}
-                            className="text-destructive hover:text-destructive"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          <div className="flex items-center justify-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              type="button"
+                              title={t("course.qualification.addUnit")}
+                              aria-label={t("course.qualification.addUnit")}
+                              onClick={() => handleInsertUnit(index)}
+                            >
+                              <Plus className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              type="button"
+                              onClick={() => handleRemoveUnit(index)}
+                              className="text-destructive hover:text-destructive"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                       {isExpanded && (

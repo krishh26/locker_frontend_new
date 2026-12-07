@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback, useEffect } from 'react'
+import { useDebounce } from '@/hooks/use-debounce'
 import { useRouter } from '@/i18n/navigation'
 import { useAppDispatch, useAppSelector } from '@/store/hooks'
 import { setCourseType } from '@/store/slices/courseBuilderSlice'
@@ -114,6 +115,7 @@ export function CourseBuilderDataTable() {
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({})
   const [globalFilter, setGlobalFilter] = useState('')
+  const debouncedSearch = useDebounce(globalFilter, 400)
   const [courseTypeFilter, setCourseTypeFilter] = useState<string>('all')
   const [statusFilter, setStatusFilter] =
     useState<NonNullable<CourseFilters['status']>>('active')
@@ -144,11 +146,21 @@ export function CourseBuilderDataTable() {
   const [addCourseFromLibrary, { isLoading: isMovingCourse }] =
     useAddCourseFromLibraryMutation()
 
+  // Server-side search across the full course list (not the current page).
+  useEffect(() => {
+    const nextKeyword = debouncedSearch.trim() || undefined
+    setFilters((prev) => {
+      if (prev.keyword === nextKeyword) return prev
+      return { ...prev, page: 1, keyword: nextKeyword }
+    })
+  }, [debouncedSearch])
+
   const handleSearch = useCallback(() => {
+    const nextKeyword = globalFilter.trim() || undefined
     setFilters((prev) => ({
       ...prev,
       page: 1,
-      keyword: globalFilter || undefined,
+      keyword: nextKeyword,
       core_type:
         courseTypeFilter && courseTypeFilter !== 'all'
           ? courseTypeFilter
@@ -519,12 +531,10 @@ export function CourseBuilderDataTable() {
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
-    onGlobalFilterChange: setGlobalFilter,
     state: {
       sorting,
       columnFilters,
       columnVisibility,
-      globalFilter,
     },
     manualPagination: true,
     pageCount: data?.meta_data?.pages || 0,

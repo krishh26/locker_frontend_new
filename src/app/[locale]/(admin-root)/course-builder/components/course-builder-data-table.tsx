@@ -559,14 +559,14 @@ export function CourseBuilderDataTable() {
       {/* Search and Actions Bar */}
       <div className='flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between'>
         <div className='flex flex-1 flex-col gap-2 sm:flex-row sm:items-center'>
-          <div className='relative flex-1 max-w-sm'>
+          <div className='relative w-full sm:w-96 shrink-0'>
             <Search className='absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground' />
             <Input
               placeholder={t('filters.searchPlaceholder')}
               value={globalFilter ?? ''}
               onChange={(e) => setGlobalFilter(e.target.value)}
               onKeyDown={handleKeyDown}
-              className='pl-9'
+              className='h-10 pl-9'
             />
           </div>
           <Select

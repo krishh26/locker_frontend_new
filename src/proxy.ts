@@ -19,6 +19,7 @@ const PROTECTED_PATH_PREFIXES = [
   "/forum",
   "/skills-scan",
   "/forms",
+  "/locker-studio",
   "/surveys",
   "/assistant",
   "/demo",

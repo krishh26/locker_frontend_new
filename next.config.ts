@@ -17,6 +17,9 @@ const nextConfig: NextConfig = {
   },
   
   turbopack: {
+    resolveAlias: {
+      canvas: "./src/lib/empty-canvas.js",
+    },
     rules: {
       '*.svg': {
         loaders: ['@svgr/webpack'],
@@ -45,9 +48,12 @@ const nextConfig: NextConfig = {
   },
   
   // Webpack configuration
-  webpack: (config, { buildId, dev, isServer, defaultLoaders, webpack }) => {
-    // Add custom webpack rules if needed
-    return config;
+  webpack: (config) => {
+    config.resolve.alias = {
+      ...config.resolve.alias,
+      canvas: false,
+    }
+    return config
   },
   
   // Headers for better security and performance

@@ -261,6 +261,11 @@ const data: {
               icon: FileText,
             },
             {
+              title: 'Locker Studio',
+              url: '/locker-studio',
+              icon: Sparkles,
+            },
+            {
               title: 'Session Types',
               url: '/session-types',
               icon: Clock,

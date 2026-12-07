@@ -162,6 +162,10 @@ const routeRoleRules: RouteRule[] = [
     roles: R.admin(),
   },
   {
+    pattern: /^\/locker-studio(?:\/|$)/,
+    roles: R.adminWith("MasterAdmin"),
+  },
+  {
     pattern: /^\/trainer-risk-rating(?:\/|$)/,
     roles: R.admin(),
   },

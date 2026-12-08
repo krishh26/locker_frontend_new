@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react"
 import Konva from "konva"
 import {
   Arrow,
@@ -35,6 +35,7 @@ type Props = {
   onGuides: (guides: StudioPage["guides"]) => void
   crop: { id: string; x: number; y: number; w: number; h: number } | null
   onCrop: (crop: { id: string; x: number; y: number; w: number; h: number }) => void
+  onContextMenu?: (event: ReactMouseEvent) => void
 }
 
 function PageBackgroundImage({ page }: { page: StudioPage }) {
@@ -226,7 +227,7 @@ function fitBox(fit: "fill" | "contain" | "cover", frameW: number, frameH: numbe
 
 const PAGE_MARGIN = 40
 
-export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCommit, snap, grid, gridSize, rulers, showGuides, showMargins, onGuides, crop, onCrop }: Props) {
+export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCommit, snap, grid, gridSize, rulers, showGuides, showMargins, onGuides, crop, onCrop, onContextMenu }: Props) {
   const transformerRef = useRef<Konva.Transformer>(null)
   const stageRef = useRef<Konva.Stage>(null)
   const nodeRefs = useRef(new Map<string, Konva.Node>())
@@ -369,6 +370,7 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
       <div
         className="relative shadow-lg"
         style={{ width: page.width * zoom, height: page.height * zoom }}
+        onContextMenu={onContextMenu}
       >
         <Stage
           ref={stageRef}

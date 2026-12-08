@@ -27,13 +27,16 @@ import {
 import { toast } from "sonner"
 import { Link } from "@/i18n/navigation"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import {
   addElement,
   addPage,
+  createId,
   createPage,
+  createTextElement,
   createImageElement,
   duplicateElements,
   groupElements,
@@ -50,11 +53,14 @@ import {
   updateElement,
   updatePage,
   movePage,
+  PAGE_PRESETS,
   type StudioDocument,
   type StudioElement,
+  type StudioPage,
 } from "../lib/document"
 import { commit, createHistory, redo, undo, type HistoryState } from "../lib/history"
 import { StudioCanvas } from "./studio-canvas"
+import { StudioPageMenu } from "./studio-page-menu"
 import { StudioPages } from "./studio-pages"
 import { StudioProperties } from "./studio-properties"
 import { StudioHistory } from "./studio-history"
@@ -90,6 +96,13 @@ export function StudioEditor({
   const [saveState, setSaveState] = useState<SaveState>("saved")
   const [revision, setRevision] = useState(initialRevision)
   const clipboard = useRef<StudioElement[]>([])
+  const pageStyle = useRef<Pick<StudioPage, "background" | "width" | "height" | "backgroundImage" | "backgroundFit" | "backgroundPattern" | "gradientFrom" | "gradientTo"> | null>(null)
+  const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | null>(null)
+  const [panel, setPanel] = useState<null | "resize" | "timing" | "video">(null)
+  const [timing, setTiming] = useState<Record<string, number>>({})
+  const [canPaste, setCanPaste] = useState(false)
+  const [playing, setPlaying] = useState(false)
+  const [playIndex, setPlayIndex] = useState(0)
   const replaceId = useRef<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const backgroundTarget = useRef(false)
@@ -295,6 +308,79 @@ export function StudioEditor({
     apply(removeElements(doc, page.id, selectedIds), null)
   }, [apply, doc, page.id, selectedIds])
 
+  const copySelection = useCallback(() => {
+    const elements = selectedIds.length > 0
+      ? page.elements.filter((element) => selectedIds.includes(element.id))
+      : page.elements
+    if (elements.length === 0) {
+      toast.message("Nothing on this page to copy")
+      return
+    }
+    clipboard.current = elements
+    pageStyle.current = null
+    setCanPaste(true)
+    toast.message(selectedIds.length > 0 ? "Copied" : "Page copied")
+  }, [page.elements, selectedIds])
+
+  const pasteClipboard = useCallback(() => {
+    if (clipboard.current.length > 0) {
+      let next = doc
+      const ids: string[] = []
+      clipboard.current.forEach((element) => {
+        const copy = { ...element, id: createId(), x: element.x + 24, y: element.y + 24 }
+        ids.push(copy.id)
+        next = addElement(next, page.id, copy)
+      })
+      apply(next, ids[0] ?? null)
+      setSelectedIds(ids)
+      return
+    }
+    if (pageStyle.current) {
+      apply(updatePage(doc, page.id, pageStyle.current))
+      toast.message("Page style pasted")
+      return
+    }
+    toast.message("Nothing to paste")
+  }, [apply, doc, page.id])
+
+  const duplicateCurrentPage = useCallback(() => {
+    const result = duplicatePage(doc, page.id)
+    apply(result.doc)
+    setPageId(result.pageId)
+    setSelectedIds([])
+  }, [apply, doc, page.id])
+
+  const addCurrentPage = useCallback(() => {
+    const result = addPage(doc)
+    apply(result.doc)
+    setPageId(result.pageId)
+    setSelectedIds([])
+  }, [apply, doc])
+
+  const addComment = useCallback(() => {
+    const comment = createTextElement({
+      text: "Comment",
+      x: 72,
+      y: 72,
+      width: 280,
+      height: 72,
+      fontSize: 18,
+      fontStyle: "normal",
+      fill: "#92400e",
+    })
+    apply(addElement(doc, page.id, comment), comment.id)
+  }, [apply, doc, page.id])
+
+  const addGuide = useCallback((axis: "x" | "y") => {
+    const guide = {
+      id: createId(),
+      axis,
+      position: Math.round((axis === "x" ? page.width : page.height) / 2),
+    }
+    apply(updatePage(doc, page.id, { guides: [...(page.guides ?? []), guide] }))
+    setShowGuides(true)
+  }, [apply, doc, page.guides, page.height, page.id, page.width])
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
@@ -327,20 +413,21 @@ export function StudioEditor({
         event.preventDefault()
         patchElement(selected.id, { underline: !selected.underline })
       }
-      if (meta && event.key.toLowerCase() === "c" && selectedIds.length > 0) {
-        clipboard.current = page.elements.filter((element) => selectedIds.includes(element.id))
-      }
-      if (meta && event.key.toLowerCase() === "v" && clipboard.current.length > 0) {
+      if (meta && event.key.toLowerCase() === "c" && !event.altKey) {
         event.preventDefault()
-        let next = doc
-        const ids: string[] = []
-        clipboard.current.forEach((element) => {
-          const copy = { ...element, id: crypto.randomUUID(), x: element.x + 24, y: element.y + 24 }
-          ids.push(copy.id)
-          next = addElement(next, page.id, copy)
-        })
-        apply(next, ids[0] ?? null)
-        setSelectedIds(ids)
+        copySelection()
+      }
+      if (meta && event.key.toLowerCase() === "v") {
+        event.preventDefault()
+        pasteClipboard()
+      }
+      if (meta && event.altKey && event.key.toLowerCase() === "n") {
+        event.preventDefault()
+        addComment()
+      }
+      if (meta && event.key === "Enter") {
+        event.preventDefault()
+        addCurrentPage()
       }
       if (meta && event.key.toLowerCase() === "a") {
         event.preventDefault()
@@ -356,7 +443,8 @@ export function StudioEditor({
       }
       if (meta && event.key.toLowerCase() === "d") {
         event.preventDefault()
-        duplicateSelection()
+        if (selectedIds.length > 0) duplicateSelection()
+        else duplicateCurrentPage()
       }
       if (event.key === "Delete" || event.key === "Backspace") {
         event.preventDefault()
@@ -365,9 +453,19 @@ export function StudioEditor({
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [apply, deleteSelection, doc, duplicateSelection, page, patchElement, selected, selectedId, selectedIds])
+  }, [addComment, addCurrentPage, apply, copySelection, deleteSelection, doc, duplicateCurrentPage, duplicateSelection, page, pasteClipboard, patchElement, selected, selectedId, selectedIds])
 
   const pageThumbs = useMemo(() => doc.pages, [doc.pages])
+
+  useEffect(() => {
+    if (!playing) return
+    const current = doc.pages[playIndex]
+    const seconds = timing[`page:${current?.id}`] ?? 3
+    const timer = window.setTimeout(() => {
+      setPlayIndex((index) => (index + 1) % doc.pages.length)
+    }, Math.max(1, seconds) * 1000)
+    return () => window.clearTimeout(timer)
+  }, [doc.pages, playIndex, playing, timing])
 
   return (
     <div className="-my-4 flex h-[calc(100dvh-7.5rem)] min-h-[640px] flex-col overflow-hidden border-y bg-background md:-my-6">
@@ -659,6 +757,10 @@ export function StudioEditor({
             onGuides={(guides) => apply(updatePage(doc, page.id, { guides }))}
             crop={crop}
             onCrop={setCrop}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              setMenuPoint({ x: event.clientX, y: event.clientY })
+            }}
           />
           <div className="pointer-events-none absolute bottom-4 left-1/2 z-30 -translate-x-1/2">
           <StudioPages
@@ -697,6 +799,131 @@ export function StudioEditor({
           </div>
         </div>
       </div>
+      <StudioPageMenu
+        point={menuPoint}
+        onClose={() => setMenuPoint(null)}
+        canPaste={canPaste}
+        guidesOn={showGuides}
+        onCopy={copySelection}
+        onCopyStyle={() => {
+          pageStyle.current = {
+            background: page.background,
+            width: page.width,
+            height: page.height,
+            backgroundImage: page.backgroundImage,
+            backgroundFit: page.backgroundFit,
+            backgroundPattern: page.backgroundPattern,
+            gradientFrom: page.gradientFrom,
+            gradientTo: page.gradientTo,
+          }
+          clipboard.current = []
+          setCanPaste(true)
+          toast.message("Page style copied")
+        }}
+        onPaste={pasteClipboard}
+        onDuplicatePage={duplicateCurrentPage}
+        onAddPage={addCurrentPage}
+        onComment={addComment}
+        onTiming={() => setPanel("timing")}
+        onResize={() => setPanel("resize")}
+        onToggleGuides={() => setShowGuides((value) => !value)}
+        onAddGuide={addGuide}
+        onClearGuides={() => apply(updatePage(doc, page.id, { guides: [] }))}
+        onVideo={() => setPanel("video")}
+        onWhiteboard={() => {
+          apply(updatePage(doc, page.id, { width: 1920, height: 1080, background: page.background || "#ffffff" }))
+          toast.message("Page expanded to a whiteboard")
+        }}
+      />
+      <Dialog open={panel !== null} onOpenChange={(open) => { if (!open) setPanel(null) }}>
+        <DialogContent>
+          {panel === "resize" ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>Resize page</DialogTitle>
+              </DialogHeader>
+              <div className="grid grid-cols-2 gap-2">
+                {PAGE_PRESETS.map((preset) => (
+                  <Button
+                    key={preset.id}
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      apply(updatePage(doc, page.id, { width: preset.width, height: preset.height }))
+                      setPanel(null)
+                    }}
+                  >
+                    {preset.label}
+                  </Button>
+                ))}
+              </div>
+            </>
+          ) : null}
+          {panel === "timing" ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>Element timing</DialogTitle>
+              </DialogHeader>
+              <div className="max-h-80 space-y-2 overflow-y-auto">
+                {page.elements.length === 0 ? <p className="text-sm text-muted-foreground">This page has no elements yet.</p> : null}
+                {page.elements.map((element, index) => (
+                  <label key={element.id} className="flex items-center justify-between gap-3 text-sm">
+                    <span className="truncate">{element.name || `${element.type} ${index + 1}`}</span>
+                    <Input
+                      type="number"
+                      min={0}
+                      className="h-8 w-24"
+                      aria-label="Seconds"
+                      value={timing[element.id] ?? 0}
+                      onChange={(event) => {
+                        const seconds = Number(event.target.value)
+                        setTiming((current) => ({ ...current, [element.id]: Number.isFinite(seconds) ? seconds : 0 }))
+                      }}
+                    />
+                  </label>
+                ))}
+              </div>
+            </>
+          ) : null}
+          {panel === "video" ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>Edit as video</DialogTitle>
+              </DialogHeader>
+              <label className="flex items-center justify-between gap-3 text-sm">
+                Seconds on this page
+                <Input
+                  type="number"
+                  min={1}
+                  className="h-8 w-24"
+                  value={timing[`page:${page.id}`] ?? 3}
+                  onChange={(event) => {
+                    const seconds = Number(event.target.value)
+                    setTiming((current) => ({ ...current, [`page:${page.id}`]: Number.isFinite(seconds) ? seconds : 3 }))
+                  }}
+                />
+              </label>
+              <Button
+                type="button"
+                onClick={() => {
+                  setPlayIndex(doc.pages.findIndex((item) => item.id === page.id))
+                  setPlaying(true)
+                  setPanel(null)
+                }}
+              >
+                Play pages
+              </Button>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+      {playing ? (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-black/80 text-white">
+          <p className="text-3xl font-semibold">{doc.pages[playIndex]?.name ?? "Page"}</p>
+          <p className="text-sm text-white/80">{playIndex + 1} of {doc.pages.length}</p>
+          <Button type="button" variant="secondary" onClick={() => setPlaying(false)}>Stop</Button>
+        </div>
+      ) : null}
     </div>
   )
 }

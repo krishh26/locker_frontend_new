@@ -8,6 +8,7 @@ export type Resource = {
   minute?: string | number;
   job_type?: "On" | "Off" | "Not Applicable" | string;
   resource_type?: string;
+  access_level?: "all" | "staff" | string;
   course_id?: string;
   file?: string;
   file_url?: string;
@@ -55,6 +56,7 @@ export type ResourceCreateRequest = FormData | {
   glh?: number;
   job_type: "On" | "Off";
   resource_type: string;
+  access_level?: "all" | "staff";
   file?: File;
   hours?: number;
   minute?: number;
@@ -66,6 +68,7 @@ export type ResourceUpdateRequest = {
   glh?: number;
   job_type?: "On" | "Off";
   resource_type?: string;
+  access_level?: "all" | "staff";
   course_id?: string;
 };
 

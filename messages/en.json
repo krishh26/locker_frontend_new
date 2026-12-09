@@ -4021,6 +4021,7 @@
         "description": "Description",
         "jobType": "Job Type",
         "resourceType": "Resource Type",
+        "access": "Access",
         "hours": "Hours",
         "minutes": "Minutes"
       },
@@ -4029,13 +4030,15 @@
         "noCourses": "No courses available",
         "description": "Enter description",
         "jobType": "Select job type",
-        "resourceType": "Select resource type"
+        "resourceType": "Select resource type",
+        "access": "Select access"
       },
       "helper": {
         "currentFilePrefix": "Current file:",
         "viewFile": "View file",
         "maxFileSize": "Max file size: 300MB",
-        "nameAuto": "Name is automatically set from the uploaded file"
+        "nameAuto": "Name is automatically set from the uploaded file",
+        "access": "Staff Access is available to Trainer, Admin, IQA and EQA. Learners and employers cannot open these resources."
       },
       "buttons": {
         "save": "Save",
@@ -4072,7 +4075,12 @@
         "word": "Word",
         "ppt": "PowerPoint",
         "text": "Text",
-        "image": "Image"
+        "image": "Image",
+        "video": "Video"
+      },
+      "access": {
+        "all": "All to Access",
+        "staff": "Staff Access"
       }
     },
     "common": {

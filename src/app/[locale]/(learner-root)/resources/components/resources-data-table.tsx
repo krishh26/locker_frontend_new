@@ -173,6 +173,8 @@ export function ResourcesDataTable() {
           return t('options.resourceType.text')
         case 'IMAGE':
           return t('options.resourceType.image')
+        case 'VIDEO':
+          return t('options.resourceType.video')
         default:
           return value ?? t('common.dash')
       }
@@ -218,6 +220,8 @@ export function ResourcesDataTable() {
         return 'text-white bg-secondary'
       case 'IMAGE':
         return 'text-white bg-accent'
+      case 'VIDEO':
+        return 'text-white bg-primary'
       default:
         return 'text-muted-foreground bg-muted'
     }
@@ -555,6 +559,7 @@ export function ResourcesDataTable() {
                 <SelectItem value='PPT'>{t('options.resourceType.ppt')}</SelectItem>
                 <SelectItem value='Text'>{t('options.resourceType.text')}</SelectItem>
                 <SelectItem value='Image'>{t('options.resourceType.image')}</SelectItem>
+                <SelectItem value='Video'>{t('options.resourceType.video')}</SelectItem>
               </SelectContent>
             </Select>
           </div>

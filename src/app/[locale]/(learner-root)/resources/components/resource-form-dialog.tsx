@@ -40,12 +40,16 @@ import type { Resource } from "@/store/api/resources/types";
 import { useTranslations } from "next-intl";
 import { getCourseLabel } from "@/utils/course-label";
 
+type ResourceType = "PDF" | "WORD" | "PPT" | "Text" | "Image" | "Video";
+type AccessLevel = "all" | "staff";
+
 type ResourceFormValues = {
   course_id: string;
   name: string;
   description: string;
   job_type: "On" | "Off";
-  resource_type: "PDF" | "WORD" | "PPT" | "Text" | "Image";
+  resource_type: ResourceType;
+  access_level: AccessLevel;
   hours?: number;
   minute?: number;
   file?: File;
@@ -71,6 +75,7 @@ function appendResourceFormFields(
   formData.append("size", getFileSizeInMb(file));
   formData.append("job_type", data.job_type);
   formData.append("resource_type", data.resource_type);
+  formData.append("access_level", data.access_level);
   formData.append("hours", String(data.hours ?? 0));
   formData.append("minute", String(data.minute ?? 0));
   formData.append("file", file);
@@ -122,23 +127,18 @@ export function ResourceFormDialog({
         }),
         description: z.string(),
         job_type: z.enum(["On", "Off"]),
-        resource_type: z.enum(["PDF", "WORD", "PPT", "Text", "Image"]),
+        resource_type: z.enum(["PDF", "WORD", "PPT", "Text", "Image", "Video"]),
+        access_level: z.enum(["all", "staff"]),
         hours: z
           .number()
           .min(0, t("form.validation.hoursMin"))
           .max(23, t("form.validation.hoursMax"))
-          .optional()
-          .refine((v) => v !== undefined, {
-            message: t("form.validation.hoursRequired"),
-          }),
+          .optional(),
         minute: z
           .number()
           .min(0, t("form.validation.minutesMin"))
           .max(59, t("form.validation.minutesMax"))
-          .optional()
-          .refine((v) => v !== undefined, {
-            message: t("form.validation.minutesRequired"),
-          }),
+          .optional(),
         file: z
           .instanceof(File, {
             message: t("form.validation.uploadFile"),
@@ -167,7 +167,8 @@ export function ResourceFormDialog({
       name: resource?.name ?? "",
       description: resource?.description ?? "",
       job_type: (resource?.job_type as "On" | "Off") ?? "On",
-      resource_type: (resource?.resource_type as "PDF" | "WORD" | "PPT" | "Text" | "Image") ?? "PDF",
+      resource_type: (resource?.resource_type as ResourceType) ?? "PDF",
+      access_level: (resource?.access_level as AccessLevel) ?? "all",
       hours: resource ? Number(resource.hours ?? 0) : undefined,
       minute: resource ? Number(resource.minute ?? 0) : undefined,
     },
@@ -181,7 +182,8 @@ export function ResourceFormDialog({
         name: resource.name ?? "",
         description: resource.description ?? "",
         job_type: (resource.job_type as "On" | "Off") ?? "On",
-        resource_type: (resource.resource_type as "PDF" | "WORD" | "PPT" | "Text" | "Image") ?? "PDF",
+        resource_type: (resource.resource_type as ResourceType) ?? "PDF",
+        access_level: (resource.access_level as AccessLevel) ?? "all",
         hours: Number(resource.hours ?? 0),
         minute: Number(resource.minute ?? 0),
       });
@@ -206,6 +208,7 @@ export function ResourceFormDialog({
           description: descriptionForApi(data.description, fileName),
           job_type: data.job_type,
           resource_type: data.resource_type,
+          access_level: data.access_level,
           hours: String(data.hours ?? 0),
           minute: String(data.minute ?? 0),
         };
@@ -244,6 +247,7 @@ export function ResourceFormDialog({
         description: "",
         job_type: "On",
         resource_type: "PDF",
+        access_level: "all",
         hours: undefined,
         minute: undefined,
       });
@@ -412,10 +416,7 @@ export function ResourceFormDialog({
                 name="hours"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>
-                      {t("form.fields.hours")}{" "}
-                      <span className="text-destructive">*</span>
-                    </FormLabel>
+                    <FormLabel>{t("form.fields.hours")}</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -440,10 +441,7 @@ export function ResourceFormDialog({
                 name="minute"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>
-                      {t("form.fields.minutes")}{" "}
-                      <span className="text-destructive">*</span>
-                    </FormLabel>
+                    <FormLabel>{t("form.fields.minutes")}</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -511,6 +509,7 @@ export function ResourceFormDialog({
                         <SelectItem value="PPT">{t("options.resourceType.ppt")}</SelectItem>
                         <SelectItem value="Text">{t("options.resourceType.text")}</SelectItem>
                         <SelectItem value="Image">{t("options.resourceType.image")}</SelectItem>
+                        <SelectItem value="Video">{t("options.resourceType.video")}</SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -518,6 +517,29 @@ export function ResourceFormDialog({
                 )}
               />
             </div>
+
+            <FormField
+              control={form.control}
+              name="access_level"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t("form.fields.access")}</FormLabel>
+                  <Select onValueChange={field.onChange} value={field.value}>
+                    <FormControl>
+                      <SelectTrigger className="cursor-pointer w-full">
+                        <SelectValue placeholder={t("form.placeholders.access")} />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="all">{t("options.access.all")}</SelectItem>
+                      <SelectItem value="staff">{t("options.access.staff")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-sm text-muted-foreground">{t("form.helper.access")}</p>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
             <DialogFooter>
               <Button

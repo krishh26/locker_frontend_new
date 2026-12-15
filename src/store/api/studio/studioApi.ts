@@ -19,12 +19,72 @@ export type StudioVersionRecord = {
   created_at: string
 }
 
+export type StudioTemplateStatus = "draft" | "published" | "archived"
+
+export type StudioTemplateRecord = {
+  id: number
+  name: string
+  description: string | null
+  category: string
+  tags: string[]
+  thumbnail_url: string | null
+  cover_url: string | null
+  width: number
+  height: number
+  schema_version: number
+  status: StudioTemplateStatus
+  revision: number
+  creator_id: number | null
+  created_at: string
+  updated_at: string
+  document?: StudioDocument
+}
+
 type Envelope<T> = { status: boolean; message?: string; data: T }
+
+export type StudioTemplateListParams = {
+  q?: string
+  category?: string
+  status?: StudioTemplateStatus | ""
+  manage?: boolean
+}
+
+export type CreateStudioTemplateBody = {
+  name: string
+  description?: string
+  category?: string
+  tags?: string[]
+  document: StudioDocument
+  width?: number
+  height?: number
+  status?: StudioTemplateStatus
+  thumbnail_url?: string | null
+  cover_url?: string | null
+  thumbnail_data_url?: string
+  cover_data_url?: string
+}
+
+export type UpdateStudioTemplateBody = {
+  id: number
+  revision: number
+  name?: string
+  description?: string
+  category?: string
+  tags?: string[]
+  status?: StudioTemplateStatus
+  width?: number
+  height?: number
+  document?: StudioDocument
+  thumbnail_url?: string | null
+  cover_url?: string | null
+  thumbnail_data_url?: string
+  cover_data_url?: string
+}
 
 export const studioApi = createApi({
   reducerPath: "studioApi",
   baseQuery,
-  tagTypes: ["StudioDesign", "StudioVersion"],
+  tagTypes: ["StudioDesign", "StudioVersion", "StudioTemplate"],
   endpoints: (builder) => ({
     listStudioDesigns: builder.query<Envelope<StudioDesignRecord[]>, void>({
       query: () => "/studio-design",
@@ -34,7 +94,10 @@ export const studioApi = createApi({
       query: (id) => `/studio-design/${id}`,
       providesTags: (_result, _error, id) => [{ type: "StudioDesign", id }],
     }),
-    createStudioDesign: builder.mutation<Envelope<StudioDesignRecord>, { name?: string } | void>({
+    createStudioDesign: builder.mutation<
+      Envelope<StudioDesignRecord>,
+      { name?: string; document?: StudioDocument } | void
+    >({
       query: (body) => ({ url: "/studio-design", method: "POST", body: body ?? {} }),
       invalidatesTags: ["StudioDesign"],
     }),
@@ -79,6 +142,46 @@ export const studioApi = createApi({
         return { url: "/upload/file", method: "POST", body }
       },
     }),
+    listStudioTemplates: builder.query<Envelope<StudioTemplateRecord[]>, StudioTemplateListParams | void>({
+      query: (params) => {
+        const search = new URLSearchParams()
+        if (params?.q) search.set("q", params.q)
+        if (params?.category) search.set("category", params.category)
+        if (params?.status) search.set("status", params.status)
+        if (params?.manage) search.set("manage", "1")
+        const qs = search.toString()
+        return `/studio-template${qs ? `?${qs}` : ""}`
+      },
+      providesTags: ["StudioTemplate"],
+    }),
+    listStudioTemplateCategories: builder.query<Envelope<string[]>, { manage?: boolean } | void>({
+      query: (params) => `/studio-template/categories${params?.manage ? "?manage=1" : ""}`,
+      providesTags: ["StudioTemplate"],
+    }),
+    getStudioTemplate: builder.query<Envelope<StudioTemplateRecord>, { id: number; manage?: boolean }>({
+      query: ({ id, manage }) => `/studio-template/${id}${manage ? "?manage=1" : ""}`,
+      providesTags: (_result, _error, arg) => [{ type: "StudioTemplate", id: arg.id }],
+    }),
+    createStudioTemplate: builder.mutation<Envelope<StudioTemplateRecord>, CreateStudioTemplateBody>({
+      query: (body) => ({ url: "/studio-template", method: "POST", body }),
+      invalidatesTags: ["StudioTemplate"],
+    }),
+    updateStudioTemplate: builder.mutation<Envelope<StudioTemplateRecord>, UpdateStudioTemplateBody>({
+      query: ({ id, ...body }) => ({ url: `/studio-template/${id}`, method: "PATCH", body }),
+      invalidatesTags: ["StudioTemplate"],
+    }),
+    duplicateStudioTemplate: builder.mutation<Envelope<StudioTemplateRecord>, number>({
+      query: (id) => ({ url: `/studio-template/${id}/duplicate`, method: "POST" }),
+      invalidatesTags: ["StudioTemplate"],
+    }),
+    deleteStudioTemplate: builder.mutation<Envelope<{ id: number }>, number>({
+      query: (id) => ({ url: `/studio-template/${id}`, method: "DELETE" }),
+      invalidatesTags: ["StudioTemplate"],
+    }),
+    useStudioTemplate: builder.mutation<Envelope<StudioDesignRecord & { template_id?: number }>, { id: number; name?: string }>({
+      query: ({ id, name }) => ({ url: `/studio-template/${id}/use`, method: "POST", body: name ? { name } : {} }),
+      invalidatesTags: ["StudioDesign"],
+    }),
   }),
 })
 
@@ -94,4 +197,12 @@ export const {
   useStartStudioExportMutation,
   useLazyGetStudioExportQuery,
   useDownloadStudioExportMutation,
+  useListStudioTemplatesQuery,
+  useListStudioTemplateCategoriesQuery,
+  useGetStudioTemplateQuery,
+  useCreateStudioTemplateMutation,
+  useUpdateStudioTemplateMutation,
+  useDuplicateStudioTemplateMutation,
+  useDeleteStudioTemplateMutation,
+  useUseStudioTemplateMutation,
 } = studioApi

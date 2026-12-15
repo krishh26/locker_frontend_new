@@ -32,6 +32,13 @@ import {
   CreditCard,
   DollarSign,
   Sparkles,
+  Palette,
+  LayoutTemplate,
+  Shapes,
+  Grid3x3,
+  FolderOpen,
+  Library,
+  ShieldCheck,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Link } from '@/i18n/navigation'
@@ -261,11 +268,6 @@ const data: {
               icon: FileText,
             },
             {
-              title: 'Locker Studio',
-              url: '/locker-studio',
-              icon: Sparkles,
-            },
-            {
               title: 'Session Types',
               url: '/session-types',
               icon: Clock,
@@ -311,6 +313,53 @@ const data: {
               title: 'Supplementary Training',
               url: '/sup-training',
               icon: BookOpen,
+            },
+          ],
+        },
+        {
+          title: 'Locker Studio',
+          url: '/locker-studio',
+          icon: Palette,
+          items: [
+            {
+              title: 'Overview',
+              url: '/locker-studio',
+              icon: Palette,
+            },
+            {
+              title: 'Open Editor',
+              url: '/locker-studio/open',
+              icon: LayoutTemplate,
+            },
+            {
+              title: 'Template Library',
+              url: '/locker-studio/templates',
+              icon: Library,
+            },
+            {
+              title: 'My Designs',
+              url: '/locker-studio/designs',
+              icon: FolderOpen,
+            },
+            {
+              title: 'Manage Templates',
+              url: '/locker-studio/manage-templates',
+              icon: ShieldCheck,
+            },
+            {
+              title: 'Graphics & Elements',
+              url: '/locker-studio/assets',
+              icon: Shapes,
+            },
+            {
+              title: 'Frames & Grids',
+              url: '/locker-studio/layouts',
+              icon: Grid3x3,
+            },
+            {
+              title: 'Studio Settings',
+              url: '/locker-studio/settings',
+              icon: Settings,
             },
           ],
         },
@@ -419,6 +468,53 @@ const data: {
           title: 'Centres',
           url: '/centres',
           icon: MapPin,
+        },
+        {
+          title: 'Locker Studio',
+          url: '/locker-studio',
+          icon: Palette,
+          items: [
+            {
+              title: 'Overview',
+              url: '/locker-studio',
+              icon: Palette,
+            },
+            {
+              title: 'Open Editor',
+              url: '/locker-studio/open',
+              icon: LayoutTemplate,
+            },
+            {
+              title: 'Template Library',
+              url: '/locker-studio/templates',
+              icon: Library,
+            },
+            {
+              title: 'My Designs',
+              url: '/locker-studio/designs',
+              icon: FolderOpen,
+            },
+            {
+              title: 'Manage Templates',
+              url: '/locker-studio/manage-templates',
+              icon: ShieldCheck,
+            },
+            {
+              title: 'Graphics & Elements',
+              url: '/locker-studio/assets',
+              icon: Shapes,
+            },
+            {
+              title: 'Frames & Grids',
+              url: '/locker-studio/layouts',
+              icon: Grid3x3,
+            },
+            {
+              title: 'Studio Settings',
+              url: '/locker-studio/settings',
+              icon: Settings,
+            },
+          ],
         },
         {
           title: 'Course Builder',
@@ -780,6 +876,26 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           return tSidebar('items.admin')
         case 'Course Management':
           return tSidebar('items.courseManagement')
+        case 'Locker Studio':
+          return tSidebar('items.lockerStudio')
+        case 'Overview':
+          return tSidebar('items.lockerStudioOverview')
+        case 'Open Editor':
+          return tSidebar('items.lockerStudioOpenEditor')
+        case 'Template Library':
+          return tSidebar('items.lockerStudioTemplateLibrary')
+        case 'My Designs':
+          return tSidebar('items.lockerStudioMyDesigns')
+        case 'Manage Templates':
+          return tSidebar('items.lockerStudioManageTemplates')
+        case 'Templates':
+          return tSidebar('items.lockerStudioTemplates')
+        case 'Graphics & Elements':
+          return tSidebar('items.lockerStudioAssets')
+        case 'Frames & Grids':
+          return tSidebar('items.lockerStudioLayouts')
+        case 'Studio Settings':
+          return tSidebar('items.lockerStudioSettings')
         case 'Calendar':
           return tSidebar('items.calendar')
         case 'Automatic Mail Control':

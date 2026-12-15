@@ -23,7 +23,9 @@ import {
   useCreateStudioDesignMutation,
   useDuplicateStudioDesignMutation,
   useListStudioDesignsQuery,
+  useListStudioTemplatesQuery,
   useSaveStudioDesignMutation,
+  useUseStudioTemplateMutation,
 } from "@/store/api/studio/studioApi"
 import { createPage, STUDIO_SCHEMA_VERSION } from "./lib/document"
 import { STUDIO_TEMPLATES, type StudioTemplate } from "./lib/templates"
@@ -54,17 +56,24 @@ function editedLabel(value?: string) {
 
 export default function LockerStudioPage() {
   const router = useRouter()
-  const { data, isLoading, isError } = useListStudioDesignsQuery()
-  const [createDesign, { isLoading: isCreating }] = useCreateStudioDesignMutation()
-  const [saveDesign] = useSaveStudioDesignMutation()
-  const [duplicateDesign, { isLoading: isDuplicating }] = useDuplicateStudioDesignMutation()
   const [tab, setTab] = useState<"home" | "templates">("home")
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
+  const { data, isLoading, isError } = useListStudioDesignsQuery()
+  const { data: libraryData } = useListStudioTemplatesQuery({
+    q: query.trim() || undefined,
+    category: category || undefined,
+  })
+  const [createDesign, { isLoading: isCreating }] = useCreateStudioDesignMutation()
+  const [saveDesign] = useSaveStudioDesignMutation()
+  const [duplicateDesign, { isLoading: isDuplicating }] = useDuplicateStudioDesignMutation()
+  const [createFromLibraryTemplate, { isLoading: isUsingLibrary }] = useUseStudioTemplateMutation()
 
-  const designs = data?.data ?? []
+  const designs = useMemo(() => data?.data ?? [], [data?.data])
+  const libraryTemplates = libraryData?.data ?? []
   const needle = query.trim().toLowerCase()
+  const busy = isCreating || isUsingLibrary
 
   const visibleDesigns = useMemo(() => {
     const matched = needle
@@ -128,6 +137,15 @@ export default function LockerStudioPage() {
     }
   }
 
+  const openLibraryTemplate = async (id: number) => {
+    try {
+      const created = await createFromLibraryTemplate({ id }).unwrap()
+      router.push(`/locker-studio/${created.data.id}`)
+    } catch (error) {
+      toast.error(failureMessage(error))
+    }
+  }
+
   return (
     <div className="-my-4 flex min-h-[calc(100dvh-7.5rem)] flex-col bg-background md:-my-6">
       <div className="bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-violet-100 via-sky-50 to-background px-6 pb-8 pt-10 dark:from-violet-950/40 dark:via-background">
@@ -170,7 +188,7 @@ export default function LockerStudioPage() {
           label="Blank page"
           icon={Plus}
           active={category === null && tab === "home"}
-          disabled={isCreating}
+          disabled={busy}
           onClick={() => void openBlank()}
         />
         {STUDIO_TEMPLATES.map((template) => {
@@ -182,7 +200,7 @@ export default function LockerStudioPage() {
               icon={Icon}
               color={template.accent}
               active={category === template.category && tab === "templates"}
-              disabled={isCreating}
+              disabled={busy}
               onClick={() => {
                 setCategory(template.category)
                 setTab("templates")
@@ -256,12 +274,39 @@ export default function LockerStudioPage() {
                 </Button>
               ) : null}
             </div>
+            {libraryTemplates.length ? (
+              <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+                {libraryTemplates.map((template) => (
+                  <button
+                    key={`lib-${template.id}`}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void openLibraryTemplate(template.id)}
+                    className="overflow-hidden rounded-xl border text-left shadow-sm transition hover:shadow-md disabled:opacity-60"
+                  >
+                    <span
+                      className="flex aspect-[4/3] items-end bg-muted/40 bg-cover bg-center p-4"
+                      style={{
+                        backgroundImage: template.thumbnail_url || template.cover_url
+                          ? `url(${template.thumbnail_url || template.cover_url})`
+                          : undefined,
+                      }}
+                    >
+                      <span className="rounded-md bg-background/80 px-2 py-1 text-xs font-medium">
+                        {template.category}
+                      </span>
+                    </span>
+                    <span className="block px-3 py-2 text-sm font-medium">{template.name}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
               {visibleTemplates.map((template) => (
                 <button
                   key={template.id}
                   type="button"
-                  disabled={isCreating}
+                  disabled={busy}
                   onClick={() => void openTemplate(template)}
                   className="overflow-hidden rounded-xl border text-left shadow-sm transition hover:shadow-md disabled:opacity-60"
                 >
@@ -275,7 +320,7 @@ export default function LockerStudioPage() {
                 </button>
               ))}
             </div>
-            {visibleTemplates.length === 0 ? (
+            {visibleTemplates.length === 0 && libraryTemplates.length === 0 ? (
               <p className="text-sm text-muted-foreground">No templates match that search.</p>
             ) : null}
           </>

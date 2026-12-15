@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://locker.local/schemas/locker-studio-document.schema.json",
+  "title": "Locker Studio Document",
+  "description": "Canonical editable document format for the Konva-based Locker Studio editor. Not Fabric.js JSON.",
+  "type": "object",
+  "required": ["schemaVersion", "id", "name", "pages"],
+  "additionalProperties": true,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 40,
+      "items": { "$ref": "#/$defs/page" }
+    }
+  },
+  "$defs": {
+    "page": {
+      "type": "object",
+      "required": ["id", "name", "width", "height", "background", "elements"],
+      "additionalProperties": true,
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "background": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "backgroundImage": { "type": "string" },
+        "backgroundFit": { "enum": ["fill", "contain", "cover"] },
+        "backgroundPattern": { "enum": ["dots", "stripes", "grid"] },
+        "gradientFrom": { "type": "string" },
+        "gradientTo": { "type": "string" },
+        "guides": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "axis", "position"],
+            "properties": {
+              "id": { "type": "string" },
+              "axis": { "enum": ["x", "y"] },
+              "position": { "type": "number" }
+            }
+          }
+        },
+        "elements": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "oneOf": [
+              { "$ref": "#/$defs/textElement" },
+              { "$ref": "#/$defs/imageElement" },
+              { "$ref": "#/$defs/shapeElement" }
+            ]
+          }
+        }
+      }
+    },
+    "elementBase": {
+      "type": "object",
+      "required": ["id", "type", "x", "y", "width", "height", "rotation", "opacity", "fill", "stroke", "strokeWidth"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "name": { "type": "string" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "rotation": { "type": "number" },
+        "opacity": { "type": "number" },
+        "fill": { "type": "string" },
+        "stroke": { "type": "string" },
+        "strokeWidth": { "type": "number" },
+        "locked": { "type": "boolean" },
+        "hidden": { "type": "boolean" },
+        "groupId": { "type": "string" },
+        "lockRatio": { "type": "boolean" }
+      }
+    },
+    "textElement": {
+      "allOf": [
+        { "$ref": "#/$defs/elementBase" },
+        {
+          "type": "object",
+          "required": ["type", "text", "fontSize", "fontFamily", "fontStyle", "underline", "align"],
+          "properties": {
+            "type": { "const": "text" },
+            "text": { "type": "string", "maxLength": 5000 },
+            "fontSize": { "type": "number" },
+            "fontFamily": { "type": "string" },
+            "fontStyle": { "enum": ["normal", "bold", "italic", "bold italic"] },
+            "underline": { "type": "boolean" },
+            "align": { "enum": ["left", "center", "right", "justify"] }
+          }
+        }
+      ]
+    },
+    "imageElement": {
+      "allOf": [
+        { "$ref": "#/$defs/elementBase" },
+        {
+          "type": "object",
+          "required": ["type", "src"],
+          "properties": {
+            "type": { "const": "image" },
+            "src": {
+              "type": "string",
+              "description": "https URL, bitmap data URL, or the token placeholder"
+            },
+            "fit": { "enum": ["fill", "contain", "cover"] },
+            "frame": { "enum": ["rect", "rounded", "circle"] }
+          }
+        }
+      ]
+    },
+    "shapeElement": {
+      "allOf": [
+        { "$ref": "#/$defs/elementBase" },
+        {
+          "type": "object",
+          "required": ["type", "shape", "cornerRadius"],
+          "properties": {
+            "type": { "const": "shape" },
+            "shape": {
+              "enum": ["rect", "ellipse", "line", "arrow", "triangle", "star", "polygon", "bubble", "cloud"]
+            },
+            "cornerRadius": { "type": "number" },
+            "dash": { "enum": ["solid", "dashed", "dotted"] }
+          }
+        }
+      ]
+    }
+  }
+}

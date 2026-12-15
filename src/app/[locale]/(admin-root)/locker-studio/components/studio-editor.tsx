@@ -11,6 +11,7 @@ import {
   FileDown,
   Italic,
   Grid3x3,
+  LayoutTemplate,
   Magnet,
   Maximize,
   Redo2,
@@ -27,8 +28,10 @@ import {
 import { toast } from "sonner"
 import { Link } from "@/i18n/navigation"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -69,8 +72,17 @@ import { StudioIconButton } from "./studio-icon-button"
 import { type StudioTemplate } from "../lib/templates"
 import { StudioFontSelect } from "./studio-font-select"
 import { GOOGLE_FONTS_STYLESHEET } from "../lib/fonts"
+import { readStudioPreferences } from "../lib/preferences"
 import { nextSaveAfterFailure } from "../lib/save-queue"
-import { useDownloadStudioExportMutation, useLazyGetStudioExportQuery, useSaveStudioDesignMutation, useStartStudioExportMutation, useUploadStudioImageMutation } from "@/store/api/studio/studioApi"
+import {
+  useCreateStudioTemplateMutation,
+  useDownloadStudioExportMutation,
+  useLazyGetStudioExportQuery,
+  useSaveStudioDesignMutation,
+  useStartStudioExportMutation,
+  useUploadStudioImageMutation,
+} from "@/store/api/studio/studioApi"
+import { TEMPLATE_CATEGORIES } from "../lib/templates"
 
 type SaveState = "saved" | "saving" | "error" | "conflict"
 
@@ -85,14 +97,14 @@ export function StudioEditor({
 }) {
   const [history, setHistory] = useState<HistoryState>(() => createHistory(initialDocument))
   const [pageId, setPageId] = useState(() => history.present.pages[0].id)
-  const [snap, setSnap] = useState(true)
-  const [grid, setGrid] = useState(false)
+  const [snap, setSnap] = useState(() => readStudioPreferences().snap)
+  const [grid, setGrid] = useState(() => readStudioPreferences().grid)
   const [gridSize, setGridSize] = useState(16)
-  const [rulers, setRulers] = useState(false)
-  const [showGuides, setShowGuides] = useState(true)
-  const [showMargins, setShowMargins] = useState(true)
+  const [rulers, setRulers] = useState(() => readStudioPreferences().rulers)
+  const [showGuides, setShowGuides] = useState(() => readStudioPreferences().showGuides)
+  const [showMargins, setShowMargins] = useState(() => readStudioPreferences().showMargins)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [zoom, setZoom] = useState(1)
+  const [zoom, setZoom] = useState(() => readStudioPreferences().defaultZoom)
   const [saveState, setSaveState] = useState<SaveState>("saved")
   const [revision, setRevision] = useState(initialRevision)
   const clipboard = useRef<StudioElement[]>([])
@@ -117,6 +129,14 @@ export function StudioEditor({
   const [startExport, { isLoading: isExporting }] = useStartStudioExportMutation()
   const [fetchExport] = useLazyGetStudioExportQuery()
   const [downloadExport] = useDownloadStudioExportMutation()
+  const [createTemplate, { isLoading: isSavingTemplate }] = useCreateStudioTemplateMutation()
+  const [templateDialogOpen, setTemplateDialogOpen] = useState(false)
+  const [templateName, setTemplateName] = useState("")
+  const [templateDescription, setTemplateDescription] = useState("")
+  const [templateCategory, setTemplateCategory] = useState(TEMPLATE_CATEGORIES[0] ?? "General")
+  const [templateTags, setTemplateTags] = useState("")
+  const [templatePublish, setTemplatePublish] = useState(false)
+  const [templateThumbFile, setTemplateThumbFile] = useState<File | null>(null)
   const doc = history.present
 
   const page = doc.pages.find((item) => item.id === pageId) ?? doc.pages[0]
@@ -272,6 +292,54 @@ export function StudioEditor({
       toast.message("The PDF is still rendering. Check again in a moment.")
     } catch {
       toast.error("Could not export the PDF")
+    }
+  }
+
+  const openSaveAsTemplate = () => {
+    setTemplateName(history.present.name || "Untitled template")
+    setTemplateDescription("")
+    setTemplateCategory(TEMPLATE_CATEGORIES[0] ?? "General")
+    setTemplateTags("")
+    setTemplatePublish(false)
+    setTemplateThumbFile(null)
+    setTemplateDialogOpen(true)
+  }
+
+  const saveAsTemplate = async () => {
+    const name = templateName.trim()
+    if (!name) {
+      toast.error("Template name is required")
+      return
+    }
+    try {
+      let thumbnail_url: string | undefined
+      if (templateThumbFile) {
+        const uploaded = await uploadImage(templateThumbFile).unwrap()
+        thumbnail_url = uploaded.data.url
+      }
+      const first = history.present.pages[0]
+      await createTemplate({
+        name,
+        description: templateDescription.trim(),
+        category: templateCategory.trim() || "General",
+        tags: templateTags
+          .split(",")
+          .map((tag) => tag.trim())
+          .filter(Boolean),
+        document: history.present,
+        width: first?.width,
+        height: first?.height,
+        status: templatePublish ? "published" : "draft",
+        thumbnail_url: thumbnail_url ?? null,
+      }).unwrap()
+      toast.success(templatePublish ? "Template published to the library" : "Template saved as draft")
+      setTemplateDialogOpen(false)
+    } catch (error) {
+      const message =
+        error && typeof error === "object" && "data" in error
+          ? (error as { data?: { message?: string } }).data?.message
+          : undefined
+      toast.error(typeof message === "string" ? message : "Could not save template")
     }
   }
 
@@ -608,6 +676,13 @@ export function StudioEditor({
         <StudioIconButton label={isExporting ? "Exporting PDF" : "Export PDF"} disabled={isExporting || saveState === "conflict"} onClick={() => void exportPdf()}>
           <FileDown className="size-[18px]" />
         </StudioIconButton>
+        <StudioIconButton
+          label="Save as Template"
+          disabled={isSavingTemplate || isUploading}
+          onClick={openSaveAsTemplate}
+        >
+          <LayoutTemplate className="size-[18px]" />
+        </StudioIconButton>
         <div className="ml-auto flex items-center gap-1">
           <Popover>
             <PopoverTrigger asChild>
@@ -835,6 +910,86 @@ export function StudioEditor({
           toast.message("Page expanded to a whiteboard")
         }}
       />
+      <Dialog open={templateDialogOpen} onOpenChange={setTemplateDialogOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Save as Template</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="save-template-name">Name</Label>
+              <Input
+                id="save-template-name"
+                value={templateName}
+                onChange={(event) => setTemplateName(event.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="save-template-description">Description</Label>
+              <Textarea
+                id="save-template-description"
+                value={templateDescription}
+                onChange={(event) => setTemplateDescription(event.target.value)}
+                rows={3}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="save-template-category">Category</Label>
+              <Input
+                id="save-template-category"
+                list="studio-template-categories"
+                value={templateCategory}
+                onChange={(event) => setTemplateCategory(event.target.value)}
+              />
+              <datalist id="studio-template-categories">
+                {TEMPLATE_CATEGORIES.map((item) => (
+                  <option key={item} value={item} />
+                ))}
+              </datalist>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="save-template-tags">Tags (comma separated)</Label>
+              <Input
+                id="save-template-tags"
+                value={templateTags}
+                onChange={(event) => setTemplateTags(event.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="save-template-thumb">Thumbnail (optional)</Label>
+              <Input
+                id="save-template-thumb"
+                type="file"
+                accept="image/*"
+                onChange={(event) => setTemplateThumbFile(event.target.files?.[0] ?? null)}
+              />
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={templatePublish}
+                onChange={(event) => setTemplatePublish(event.target.checked)}
+              />
+              Publish immediately to the Template Library
+            </label>
+            <p className="text-xs text-muted-foreground">
+              Saves a snapshot of this design as a reusable template. Your current document stays unchanged.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setTemplateDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={isSavingTemplate || isUploading || !templateName.trim()}
+              onClick={() => void saveAsTemplate()}
+            >
+              {isSavingTemplate || isUploading ? "Saving…" : "Save template"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={panel !== null} onOpenChange={(open) => { if (!open) setPanel(null) }}>
         <DialogContent>
           {panel === "resize" ? (

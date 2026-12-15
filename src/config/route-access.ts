@@ -161,6 +161,15 @@ const routeRoleRules: RouteRule[] = [
     pattern: /^\/forms(?:\/|$)/,
     roles: R.admin(),
   },
+  // Locker Studio admin management pages (more specific first)
+  {
+    pattern: /^\/locker-studio\/(?:templates|designs|manage-templates|assets|layouts|settings)(?:\/|$)/,
+    roles: R.adminWith("MasterAdmin"),
+  },
+  {
+    pattern: /^\/locker-studio\/open(?:\/|$)/,
+    roles: R.adminWith("MasterAdmin"),
+  },
   {
     pattern: /^\/locker-studio(?:\/|$)/,
     roles: R.adminWith("MasterAdmin"),

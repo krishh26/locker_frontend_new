@@ -50,10 +50,29 @@ export function NavMain({
     if (isMobile) setOpenMobile(false)
   }
 
+  const isSubItemActive = (url: string) => {
+    if (pathname === url) return true
+    // Design editor routes highlight Open Editor
+    if (url === "/locker-studio/open" && /^\/locker-studio\/\d+(?:\/|$)/.test(pathname)) {
+      return true
+    }
+    // Nested admin studio pages keep their section active
+    if (
+      url !== "/locker-studio" &&
+      url.startsWith("/locker-studio/") &&
+      pathname.startsWith(`${url}/`)
+    ) {
+      return true
+    }
+    return false
+  }
+
   // Check if any subitem is active to determine if parent should be open
   const shouldBeOpen = (item: typeof items[0]) => {
     if (item.isActive) return true
-    return item.items?.some(subItem => pathname === subItem.url) || false
+    if (item.items?.some((subItem) => isSubItemActive(subItem.url))) return true
+    if (item.items?.length && item.url !== "/" && pathname.startsWith(item.url)) return true
+    return false
   }
 
   return (
@@ -97,12 +116,24 @@ export function NavMain({
                             isFree={subItem.isFree}
                           >
                             <SidebarMenuSubItem>
-                              <SidebarMenuSubButton asChild className="cursor-pointer" isActive={pathname === subItem.url}>
+                              <SidebarMenuSubButton asChild className="cursor-pointer" isActive={isSubItemActive(subItem.url)}>
                                 <Link
                                   href={subItem.url}
                                   onClick={closeMobileSidebar}
-                                  target={(item.title === "Auth Pages" || item.title === "Errors") ? "_blank" : undefined}
-                                  rel={(item.title === "Auth Pages" || item.title === "Errors") ? "noopener noreferrer" : undefined}
+                                  target={
+                                    subItem.url === "/locker-studio/open" ||
+                                    item.title === "Auth Pages" ||
+                                    item.title === "Errors"
+                                      ? "_blank"
+                                      : undefined
+                                  }
+                                  rel={
+                                    subItem.url === "/locker-studio/open" ||
+                                    item.title === "Auth Pages" ||
+                                    item.title === "Errors"
+                                      ? "noopener noreferrer"
+                                      : undefined
+                                  }
                                 >
                                   <span className="min-w-0 flex-1 truncate text-left leading-snug">
                                     {subItem.title}

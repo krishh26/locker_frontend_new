@@ -95,12 +95,10 @@ export const employerApi = createApi({
         body,
       }),
       invalidatesTags: ["Employer"],
-      transformResponse: (response: BulkCreateEmployerResponse) => {
-        if (!response?.status) {
-          throw new Error(response?.message ?? DEFAULT_ERROR_MESSAGE);
-        }
-        return response;
-      },
+      // Keep full payload (including data.errors) so the CSV dialog can show row details.
+      // Callers must check response.status / data.errors themselves.
+      transformResponse: (response: BulkCreateEmployerResponse) => response,
+      transformErrorResponse: (response: unknown) => response,
     }),
     uploadEmployerFile: builder.mutation<UploadFileResponse, FormData>({
       query: (formData) => {

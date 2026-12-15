@@ -5,6 +5,27 @@
 
 export const LEARNER_PROFILE_SELECT_EMPTY = "__none__"
 
+/**
+ * Radix Select inside a <form> can fire a spurious onValueChange("") after
+ * controlled value updates (reset / selection). Ignore bare "" unless the
+ * current value is already empty; use LEARNER_PROFILE_SELECT_EMPTY for clears.
+ */
+export function onLearnerProfileSelectChange(
+  next: string,
+  current: string,
+  onChange: (value: string) => void,
+): void {
+  if (next === LEARNER_PROFILE_SELECT_EMPTY) {
+    onChange("")
+    return
+  }
+  // Spurious empty from Radix form bubble — do not wipe a real selection
+  if (next === "" && current.trim() !== "") {
+    return
+  }
+  onChange(next)
+}
+
 export interface LearnerProfileSelectOption {
   /** Stored value (sent to API) */
   value: string

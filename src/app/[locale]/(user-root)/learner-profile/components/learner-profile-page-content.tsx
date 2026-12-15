@@ -148,7 +148,9 @@ const getDefaultValues = (
     learner_disability:
       (learner as { learner_disability?: string }).learner_disability || '',
     learner_difficulity:
-      (learner as { learner_difficulity?: string }).learner_difficulity || '',
+      (learner as { learner_difficulity?: string }).learner_difficulity ||
+      (learner as { learning_difficulties?: string }).learning_difficulties ||
+      '',
     Initial_Assessment_Numeracy:
       (learner as { Initial_Assessment_Numeracy?: string })
         .Initial_Assessment_Numeracy || '',
@@ -165,8 +167,18 @@ const getDefaultValues = (
     home_postcode: (learner as { home_postcode?: string }).home_postcode || '',
     country_of_domicile:
       (learner as { country_of_domicile?: string }).country_of_domicile || '',
-    employer_id:
-      (learner as { employer_id?: number }).employer_id?.toString() || '',
+    employer_id: (() => {
+      const raw = (learner as { employer_id?: number | { employer_id?: number } })
+        .employer_id
+      if (raw && typeof raw === 'object' && raw.employer_id != null) {
+        return String(raw.employer_id)
+      }
+      if (typeof raw === 'number') return String(raw)
+      const nested = (
+        learner as { employer?: { employer_id?: number } }
+      ).employer?.employer_id
+      return nested != null ? String(nested) : ''
+    })(),
     job_title: (learner as { job_title?: string }).job_title || '',
     location: (learner as { location?: string }).location || '',
     manager_name: (learner as { manager_name?: string }).manager_name || '',
@@ -260,28 +272,57 @@ export function LearnerProfilePageContent({
     if (!learner || !canEdit) return
 
     try {
-      // Map form data to API request format
+      // Fields that must never be wiped to null via empty form values
+      const requiredKeys = new Set([
+        'first_name',
+        'last_name',
+        'user_name',
+        'email',
+        'mobile',
+      ])
+
+      // Map form data to API request format — empty strings clear nullable fields
       const updateData: Record<string, unknown> = {}
 
-      // Only include fields that have values
       Object.entries(data).forEach(([key, value]) => {
-        if (value !== '' && value !== null && value !== undefined) {
-          // Convert string numbers back to numbers for certain fields
-          if (key === 'employer_id' && value) {
-            updateData[key] = Number(value)
-          } else if (
-            key === 'custom_amount' ||
-            key === 'original_amount' ||
-            key === 'funding_band_id'
-          ) {
-            if (typeof value === 'number') {
-              updateData[key] = value
-            }
+        if (value === undefined) return
+
+        if (key === 'employer_id') {
+          if (value === '' || value === null) {
+            updateData[key] = null
           } else {
+            const n = Number(value)
+            if (!Number.isNaN(n)) updateData[key] = n
+          }
+          return
+        }
+
+        if (
+          key === 'custom_amount' ||
+          key === 'original_amount' ||
+          key === 'funding_band_id'
+        ) {
+          if (typeof value === 'number') {
             updateData[key] = value
           }
+          return
         }
+
+        // Allow clearing optional fields (client bug: values could be set but not removed)
+        if (value === '' || value === null) {
+          if (!requiredKeys.has(key)) {
+            updateData[key] = null
+          }
+          return
+        }
+
+        updateData[key] = value
       })
+
+      // Keep typo column and canonical column in sync for learning difficulties
+      if ('learner_difficulity' in updateData) {
+        updateData.learning_difficulties = updateData.learner_difficulity
+      }
 
       await updateLearner({
         id: learner.learner_id,

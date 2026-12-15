@@ -17,7 +17,19 @@ interface EmployerSectionProps {
 export function EmployerSection({ learner, canEdit = false }: EmployerSectionProps) {
   const t = useTranslations("learnerProfile");
   const form = useFormContext();
-  const employer = (learner as { employer?: { employer_id: number; employer_name: string } }).employer;
+  const employer = (() => {
+    const nested = (
+      learner as { employer?: { employer_id: number; employer_name: string } }
+    ).employer
+    if (nested?.employer_id) return nested
+    const raw = (
+      learner as {
+        employer_id?: number | { employer_id: number; employer_name: string }
+      }
+    ).employer_id
+    if (raw && typeof raw === "object" && raw.employer_id != null) return raw
+    return undefined
+  })();
   const jobTitle = (learner as { job_title?: string }).job_title || "-";
   const location = (learner as { location?: string }).location || "-";
   const managerName = (learner as { manager_name?: string }).manager_name || "-";

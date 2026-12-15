@@ -2,6 +2,7 @@
 
 import { useState, useRef } from "react";
 import { Upload, X, Download, Loader2 } from "lucide-react";
+import Papa, { ParseResult } from "papaparse";
 import {
   Dialog,
   DialogContent,
@@ -14,7 +15,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useBulkCreateEmployersMutation } from "@/store/api/employer/employerApi";
-import type { CreateEmployerRequest } from "@/store/api/employer/types";
+import type {
+  BulkCreateEmployerResponse,
+  BulkCreateEmployerRowError,
+  CreateEmployerRequest,
+} from "@/store/api/employer/types";
 import { toast } from "sonner";
 import { MAX_UPLOAD_FILE_SIZE_MB } from "@/lib/upload-limits";
 
@@ -57,30 +62,46 @@ const requiredCsvFields = [
 ] as const;
 const requiredCsvFieldSet = new Set<string>(requiredCsvFields);
 
-const allCsvHeaders = Object.keys(csvFieldToApiFieldMap) as Array<keyof typeof csvFieldToApiFieldMap>;
+const allCsvHeaders = Object.keys(csvFieldToApiFieldMap) as Array<
+  keyof typeof csvFieldToApiFieldMap
+>;
 
-const normalizeCsvHeader = (header: string) => header.replace(/\*+$/g, "").trim();
+const normalizeCsvHeader = (header: string) =>
+  header.replace(/\*+$/g, "").trim().replace(/\s+/g, "");
 
-// Function to convert date from DD-MM-YYYY to YYYY-MM-DD format
-const convertDateFormat = (dateString: string): string => {
-  if (!dateString || typeof dateString !== "string") return dateString;
+/** Convert common date formats to YYYY-MM-DD, or null when empty/invalid optional. */
+const convertDateFormat = (dateString: string | undefined | null): string | null => {
+  if (!dateString || typeof dateString !== "string") return null;
+  const trimmed = dateString.trim();
+  if (!trimmed) return null;
 
-  // Check if the date is already in YYYY-MM-DD format
-  if (/^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
-    return dateString;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return trimmed;
   }
 
-  // Convert from DD-MM-YYYY to YYYY-MM-DD
-  const parts = dateString.split("-");
+  // DD-MM-YYYY or DD/MM/YYYY
+  const parts = trimmed.split(/[-/]/);
   if (parts.length === 3) {
     const [day, month, year] = parts;
-    return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+    if (year.length === 4) {
+      return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+    }
   }
 
-  return dateString;
+  return trimmed;
 };
 
-// Function to download sample CSV
+const formatRowErrors = (rowErrors: BulkCreateEmployerRowError[]): string =>
+  rowErrors
+    .slice(0, 5)
+    .map((e, idx) => {
+      const row = (e.index != null ? e.index + 1 : idx + 1);
+      const msg = e.error ?? e.message ?? "Failed";
+      const email = e.email && e.email !== "unknown" ? ` (${e.email})` : "";
+      return `Row ${row}${email}: ${msg}`;
+    })
+    .join(" | ");
+
 const downloadSampleCSV = () => {
   const headers = allCsvHeaders.map((header) =>
     requiredCsvFieldSet.has(header) ? `${header}*` : header
@@ -151,6 +172,36 @@ export function EmployersCsvUploadDialog({
 
   const [bulkCreateEmployers, { isLoading }] = useBulkCreateEmployersMutation();
 
+  const mapRowToEmployer = (
+    row: Record<string, string>
+  ): Omit<CreateEmployerRequest, "file"> => ({
+    employer_name: (row.CompanyName ?? "").trim(),
+    msi_employer_id: (row.MSIEmployerID ?? "").trim(),
+    business_department: (row.BusinessDepartment ?? "").trim(),
+    business_location: (row.BusinessLocation ?? "").trim(),
+    branch_code: (row.BranchCode ?? "").trim(),
+    address_1: (row.Address1 ?? "").trim(),
+    address_2: (row.Address2 ?? "").trim(),
+    city: (row.City ?? "").trim(),
+    employer_county: (row.County ?? "").trim(),
+    country: (row.Country ?? "").trim(),
+    postal_code: (row.Postcode ?? "").trim(),
+    business_category: (row.BusinessCategory ?? "").trim(),
+    number_of_employees: (row.NumberOfEmployees ?? "").trim(),
+    telephone: (row.Telephone ?? "").trim(),
+    website: (row.Website ?? "").trim(),
+    key_contact_name: (row.KeyContactName ?? "").trim(),
+    key_contact_number: (row.KeyContactNumber ?? "").trim(),
+    email: (row.Email ?? "").trim(),
+    business_description: (row.BusinessDescription ?? "").trim(),
+    comments: (row.Comments ?? "").trim(),
+    assessment_date: convertDateFormat(row.AssessmentDate),
+    assessment_renewal_date: convertDateFormat(row.AssessmentRenewalDate),
+    insurance_renewal_date: convertDateFormat(row.InsuranceRenewalDate),
+    organisation_id: organisationId,
+    centre_id: centreId,
+  });
+
   const parseCSV = (csvFile: File) => {
     if (!centreId || centreId <= 0) {
       setError("A valid centre must be selected before CSV upload.");
@@ -158,86 +209,41 @@ export function EmployersCsvUploadDialog({
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const text = e.target?.result as string;
-      const lines = text.split("\n").filter((line) => line.trim());
-      if (lines.length < 2) {
-        setError("CSV file must contain at least a header row and one data row");
-        setParsedData([]);
-        return;
-      }
+    Papa.parse(csvFile, {
+      header: true,
+      skipEmptyLines: true,
+      transformHeader: (header) => normalizeCsvHeader(header),
+      complete: (results: ParseResult<Record<string, string>>) => {
+        const rows = results.data as Record<string, string>[];
 
-      // Parse header
-      const headers = lines[0]
-        .split(",")
-        .map((h) => normalizeCsvHeader(h.replace(/^"|"$/g, "")));
-
-      // Parse data rows
-      const rows: Omit<CreateEmployerRequest, "file">[] = [];
-      for (let i = 1; i < lines.length; i++) {
-        const values = lines[i]
-          .split(",")
-          .map((v) => v.trim().replace(/^"|"$/g, ""));
-
-        const row: Record<string, string> = {};
-        headers.forEach((header, index) => {
-          row[header] = values[index] || "";
-        });
-
-        // Validate required fields
-        const invalidField = requiredCsvFields.find(
-          (field) => !row[field] || row[field].toString().trim() === ""
-        );
-
-        if (invalidField) {
-          setError(
-            `Row ${i + 1}: Missing required field "${invalidField}". Required columns are ${requiredCsvFields.join(", ")}.`
-          );
+        if (!rows.length) {
+          setError("CSV file must contain at least a header row and one data row");
           setParsedData([]);
           return;
         }
 
-        // Map CSV columns to API fields
-        rows.push({
-          employer_name: row["CompanyName"] || "",
-          msi_employer_id: row["MSIEmployerID"] || "",
-          business_department: row["BusinessDepartment"] || "",
-          business_location: row["BusinessLocation"] || "",
-          branch_code: row["BranchCode"] || "",
-          address_1: row["Address1"] || "",
-          address_2: row["Address2"] || "",
-          city: row["City"] || "",
-          employer_county: row["County"] || "",
-          country: row["Country"] || "",
-          postal_code: row["Postcode"] || "",
-          business_category: row["BusinessCategory"] || "",
-          number_of_employees: row["NumberOfEmployees"] || "",
-          telephone: row["Telephone"] || "",
-          website: row["Website"] || "",
-          key_contact_name: row["KeyContactName"] || "",
-          key_contact_number: row["KeyContactNumber"] || "",
-          email: row["Email"] || "",
-          business_description: row["BusinessDescription"] || "",
-          comments: row["Comments"] || "",
-          assessment_date: convertDateFormat(row["AssessmentDate"] || ""),
-          assessment_renewal_date: convertDateFormat(row["AssessmentRenewalDate"] || ""),
-          insurance_renewal_date: convertDateFormat(row["InsuranceRenewalDate"] || ""),
-          organisation_id: organisationId,
-          centre_id: centreId,
-        });
-      }
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
+          const invalidField = requiredCsvFields.find(
+            (field) => !row[field] || row[field].toString().trim() === ""
+          );
+          if (invalidField) {
+            setError(
+              `Row ${i + 1}: Missing required field "${invalidField}". Required columns are ${requiredCsvFields.join(", ")}.`
+            );
+            setParsedData([]);
+            return;
+          }
+        }
 
-      setError("");
-      setParsedData(rows);
-    };
-
-    reader.onerror = () => {
-      setError("Failed to read CSV file");
-      setParsedData([]);
-    };
-
-    reader.readAsText(csvFile);
+        setError("");
+        setParsedData(rows.map(mapRowToEmployer));
+      },
+      error: (parseError: Error) => {
+        setError(`Failed to parse CSV: ${parseError.message}`);
+        setParsedData([]);
+      },
+    });
   };
 
   const handleFileChange = (selectedFile: File | null) => {
@@ -248,8 +254,7 @@ export function EmployersCsvUploadDialog({
       return;
     }
 
-    // Validate file type
-    if (!selectedFile.name.endsWith(".csv")) {
+    if (!selectedFile.name.toLowerCase().endsWith(".csv")) {
       setError("Please upload a CSV file");
       return;
     }
@@ -276,6 +281,15 @@ export function EmployersCsvUploadDialog({
     }
   };
 
+  const resetState = () => {
+    setFile(null);
+    setParsedData([]);
+    setError("");
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
   const handleUpload = async () => {
     if (!centreId || centreId <= 0) {
       setError("A valid centre must be selected before CSV upload.");
@@ -288,23 +302,64 @@ export function EmployersCsvUploadDialog({
     }
 
     try {
-      await bulkCreateEmployers({ employers: parsedData }).unwrap();
-      toast.success(`Successfully uploaded ${parsedData.length} employers.`);
+      const response = await bulkCreateEmployers({ employers: parsedData }).unwrap();
+      const backend = response as BulkCreateEmployerResponse;
+      const backendMessage = backend?.message;
+      const rowErrors: BulkCreateEmployerRowError[] = backend?.data?.errors ?? [];
+      const successCount =
+        backend?.data?.successful ?? backend?.data?.created ?? 0;
+
+      if (!backend?.status && successCount === 0) {
+        const detail =
+          rowErrors.length > 0
+            ? `${backendMessage ?? "Upload failed"}. ${rowErrors.length} failed. ${formatRowErrors(rowErrors)}`
+            : backendMessage ?? "Upload failed";
+        setError(detail);
+        toast.error(detail);
+        return;
+      }
+
+      if (rowErrors.length > 0) {
+        toast.warning(
+          `${backendMessage ?? "Upload finished"}. ${successCount} created, ${rowErrors.length} failed. ${formatRowErrors(rowErrors)}`
+        );
+      } else {
+        toast.success(
+          backendMessage ?? `Successfully uploaded ${successCount || parsedData.length} employers.`
+        );
+      }
+
       onSuccess();
       onOpenChange(false);
-      // Reset state
-      setFile(null);
-      setParsedData([]);
-      setError("");
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
-    } catch (error: unknown) {
+      resetState();
+    } catch (err: unknown) {
+      type RtqUnwrapError = {
+        data?: BulkCreateEmployerResponse & {
+          errors?: BulkCreateEmployerRowError[];
+        };
+        error?: string;
+        message?: string;
+      };
+
+      const rtqError = err as RtqUnwrapError;
+      const errData = rtqError?.data;
       const errorMessage =
-        error && typeof error === "object" && "data" in error
-          ? (error as { data?: { message?: string } }).data?.message
-          : undefined;
-      toast.error(errorMessage || "File upload failed");
+        errData?.message ||
+        rtqError?.error ||
+        rtqError?.message ||
+        "File upload failed";
+      const rowErrors: BulkCreateEmployerRowError[] =
+        errData?.data?.errors ?? errData?.errors ?? [];
+
+      if (rowErrors.length > 0) {
+        const detail = formatRowErrors(rowErrors);
+        setError(`${errorMessage}. ${rowErrors.length} failed. ${detail}`);
+        toast.error(`${errorMessage}. ${rowErrors.length} failed. ${detail}`);
+        return;
+      }
+
+      setError(errorMessage);
+      toast.error(errorMessage);
     }
   };
 
@@ -319,7 +374,6 @@ export function EmployersCsvUploadDialog({
         </DialogHeader>
 
         <div className="space-y-6">
-          {/* Sample CSV Download */}
           <div className="border border-primary rounded-xl p-6 text-white">
             <div className="flex items-center justify-between">
               <div className="flex items-start gap-4 flex-1">
@@ -346,7 +400,6 @@ export function EmployersCsvUploadDialog({
             </div>
           </div>
 
-          {/* File Upload Area */}
           <div className="space-y-2">
             <Label>Upload CSV File</Label>
             <div
@@ -380,18 +433,14 @@ export function EmployersCsvUploadDialog({
               {file ? (
                 <div className="space-y-3">
                   <div className="bg-accent p-4 rounded-lg border border-accent">
-                    <p className="text-lg font-semibold text-white">
-                      {file.name}
-                    </p>
+                    <p className="text-lg font-semibold text-white">{file.name}</p>
                   </div>
                 </div>
               ) : (
                 <div className="space-y-4">
                   <h3 className="text-xl font-semibold text-foreground">
                     Drag and drop your CSV file here or{" "}
-                    <span className="text-primary font-bold">
-                      Browse
-                    </span>
+                    <span className="text-primary font-bold">Browse</span>
                   </h3>
                   <p className="text-muted-foreground text-base">
                     Max {MAX_UPLOAD_FILE_SIZE_MB}MB files are allowed
@@ -401,38 +450,36 @@ export function EmployersCsvUploadDialog({
             </div>
           </div>
 
-          {/* Error Display */}
           {error && (
-            <div className="bg-destructive border border-destructive rounded-xl p-5">
-            <div className="flex items-center gap-3">
-              <div className="bg-white/20 p-2 rounded-lg">
-                <X className="w-5 h-5 text-white" />
+            <div className="bg-destructive/10 border border-destructive rounded-xl p-5">
+              <div className="flex items-start gap-3">
+                <div className="bg-destructive/20 p-2 rounded-lg shrink-0">
+                  <X className="w-5 h-5 text-destructive" />
+                </div>
+                <p className="text-destructive text-sm font-medium break-words">
+                  {error}
+                </p>
               </div>
-              <p className="text-destructive text-sm font-medium">
-                {error}
-              </p>
             </div>
-          </div>
           )}
 
-          {/* File Info */}
           {file && parsedData.length > 0 && (
             <div className="border border-accent rounded-xl p-5">
-            <div className="flex items-center gap-3">
-              <div className="bg-white/20 p-2 rounded-lg">
-                <Download className="w-5 h-5 text-accent" />
-              </div>
-              <div>
-                <p className="text-accent text-sm font-medium">
-                  <span className="font-bold text-lg">{parsedData.length}</span> employers
-                  found and ready to upload
-                </p>
-                <p className="text-accent/80 text-xs mt-1">
-                  All required fields are properly formatted
-                </p>
+              <div className="flex items-center gap-3">
+                <div className="bg-white/20 p-2 rounded-lg">
+                  <Download className="w-5 h-5 text-accent" />
+                </div>
+                <div>
+                  <p className="text-accent text-sm font-medium">
+                    <span className="font-bold text-lg">{parsedData.length}</span>{" "}
+                    employers found and ready to upload
+                  </p>
+                  <p className="text-accent/80 text-xs mt-1">
+                    All required fields are properly formatted
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
           )}
         </div>
 
@@ -442,12 +489,7 @@ export function EmployersCsvUploadDialog({
             variant="outline"
             onClick={() => {
               onOpenChange(false);
-              setFile(null);
-              setParsedData([]);
-              setError("");
-              if (fileInputRef.current) {
-                fileInputRef.current.value = "";
-              }
+              resetState();
             }}
             disabled={isLoading}
           >
@@ -466,4 +508,3 @@ export function EmployersCsvUploadDialog({
     </Dialog>
   );
 }
-

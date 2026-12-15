@@ -123,12 +123,31 @@ export interface BulkCreateEmployerRequest {
   employers: Omit<CreateEmployerRequest, "file">[];
 }
 
+export interface BulkCreateEmployerRowError {
+  index?: number;
+  email?: string;
+  error?: string;
+  message?: string;
+  employer_id?: number;
+  user_id?: number;
+}
+
 export interface BulkCreateEmployerResponse {
   message: string;
   status: boolean;
   data?: {
-    created: number;
-    failed: number;
+    total_processed?: number;
+    successful?: number;
+    created?: number;
+    failed?: number;
+    results?: Array<{
+      index?: number;
+      status?: string;
+      email?: string;
+      employer_id?: number;
+      user_id?: number;
+    }>;
+    errors?: BulkCreateEmployerRowError[];
   };
 }
 

@@ -26,6 +26,8 @@ import {
   GENDER_OPTIONS,
   LEARNER_DISABILITY_OPTIONS,
   LEARNING_DIFFICULTY_OPTIONS,
+  LEARNER_PROFILE_SELECT_EMPTY,
+  onLearnerProfileSelectChange,
 } from "@/config/learner-profile-dropdowns";
 import { ProfileEnumSelect } from "../profile-enum-select";
 
@@ -352,11 +354,19 @@ export function AboutYouSection({ learner, canEdit = false }: AboutYouSectionPro
                         ? [value, ...GENDER_OPTIONS]
                         : [...GENDER_OPTIONS];
                     return (
-                      <Select value={value} onValueChange={field.onChange}>
+                      <Select
+                        value={value || LEARNER_PROFILE_SELECT_EMPTY}
+                        onValueChange={(v) =>
+                          onLearnerProfileSelectChange(v, value, field.onChange)
+                        }
+                      >
                         <SelectTrigger className="min-h-10 w-full">
                           <SelectValue placeholder="Select gender" />
                         </SelectTrigger>
                         <SelectContent>
+                          <SelectItem value={LEARNER_PROFILE_SELECT_EMPTY}>
+                            Select gender
+                          </SelectItem>
                           {options.map((option) => (
                             <SelectItem key={option} value={option}>
                               {option}

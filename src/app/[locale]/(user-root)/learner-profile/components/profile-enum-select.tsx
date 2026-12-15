@@ -13,6 +13,7 @@ import {
 import {
   LEARNER_PROFILE_SELECT_EMPTY,
   findLearnerProfileOption,
+  onLearnerProfileSelectChange,
   type LearnerProfileSelectOption,
 } from "@/config/learner-profile-dropdowns"
 
@@ -84,7 +85,7 @@ export function ProfileEnumSelect({
             <Select
               value={current || LEARNER_PROFILE_SELECT_EMPTY}
               onValueChange={(v) =>
-                field.onChange(v === LEARNER_PROFILE_SELECT_EMPTY ? "" : v)
+                onLearnerProfileSelectChange(v, current, field.onChange)
               }
             >
               <SelectTrigger className="min-h-10 w-full">

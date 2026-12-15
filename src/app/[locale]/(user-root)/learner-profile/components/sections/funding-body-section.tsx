@@ -15,7 +15,11 @@ import {
 } from "@/components/ui/select";
 import type { LearnerData } from "@/store/api/learner/types";
 import { AWARDING_BODY_OPTIONS } from "@/app/[locale]/(admin-root)/course-builder/course/constants/course-constants";
-import { FUNDING_BODY_OPTIONS } from "@/config/learner-profile-dropdowns";
+import {
+  FUNDING_BODY_OPTIONS,
+  LEARNER_PROFILE_SELECT_EMPTY,
+  onLearnerProfileSelectChange,
+} from "@/config/learner-profile-dropdowns";
 
 interface FundingBodySectionProps {
   learner: LearnerData;
@@ -62,11 +66,19 @@ export function FundingBodySection({ learner, canEdit = false }: FundingBodySect
                         ? [value, ...FUNDING_BODY_OPTIONS]
                         : [...FUNDING_BODY_OPTIONS];
                     return (
-                      <Select value={value} onValueChange={field.onChange}>
+                      <Select
+                        value={value || LEARNER_PROFILE_SELECT_EMPTY}
+                        onValueChange={(v) =>
+                          onLearnerProfileSelectChange(v, value, field.onChange)
+                        }
+                      >
                         <SelectTrigger className="min-h-10 w-full">
                           <SelectValue placeholder="Select funding body" />
                         </SelectTrigger>
                         <SelectContent>
+                          <SelectItem value={LEARNER_PROFILE_SELECT_EMPTY}>
+                            Select funding body
+                          </SelectItem>
                           {options.map((body) => (
                             <SelectItem key={body} value={body}>
                               {body}
@@ -104,11 +116,19 @@ export function FundingBodySection({ learner, canEdit = false }: FundingBodySect
                         ? [value, ...AWARDING_BODY_OPTIONS]
                         : AWARDING_BODY_OPTIONS;
                     return (
-                      <Select value={value} onValueChange={field.onChange}>
+                      <Select
+                        value={value || LEARNER_PROFILE_SELECT_EMPTY}
+                        onValueChange={(v) =>
+                          onLearnerProfileSelectChange(v, value, field.onChange)
+                        }
+                      >
                         <SelectTrigger className="min-h-10 w-full">
                           <SelectValue placeholder={t("sections.fundingBody.selectAwardingBody")} />
                         </SelectTrigger>
                         <SelectContent>
+                          <SelectItem value={LEARNER_PROFILE_SELECT_EMPTY}>
+                            {t("sections.fundingBody.selectAwardingBody")}
+                          </SelectItem>
                           {options.map((body) => (
                             <SelectItem key={body} value={body}>
                               {body}

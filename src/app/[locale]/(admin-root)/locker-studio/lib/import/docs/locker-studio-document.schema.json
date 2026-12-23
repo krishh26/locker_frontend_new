@@ -110,7 +110,11 @@
               "description": "https URL, bitmap data URL, or the token placeholder"
             },
             "fit": { "enum": ["fill", "contain", "cover"] },
-            "frame": { "enum": ["rect", "rounded", "circle"] }
+            "frame": { "enum": ["rect", "rounded", "circle", "ellipse", "triangle", "star", "hexagon"] },
+            "isFrame": { "type": "boolean" },
+            "imageOffsetX": { "type": "number" },
+            "imageOffsetY": { "type": "number" },
+            "imageScale": { "type": "number" }
           }
         }
       ]

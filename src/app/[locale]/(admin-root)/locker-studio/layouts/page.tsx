@@ -7,52 +7,8 @@ import { Input } from "@/components/ui/input"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { toast } from "sonner"
 import { useCreateStudioDesignMutation, useSaveStudioDesignMutation } from "@/store/api/studio/studioApi"
-import { addElement, createDocument, createId, createImageElement, STUDIO_SCHEMA_VERSION } from "../lib/document"
-import { SHAPE_LIBRARY } from "../lib/shape-library"
-
-const FRAME_IDS = new Set(["frame", "round-frame"])
-
-const GRID_PRESETS = [
-  {
-    id: "grid-2h",
-    name: "Two side by side",
-    cells: [
-      { x: 64, y: 80, w: 300, h: 220 },
-      { x: 396, y: 80, w: 300, h: 220 },
-    ],
-  },
-  {
-    id: "grid-2v",
-    name: "Two stacked",
-    cells: [
-      { x: 120, y: 64, w: 520, h: 220 },
-      { x: 120, y: 312, w: 520, h: 220 },
-    ],
-  },
-  {
-    id: "grid-4",
-    name: "Four photo grid",
-    cells: [
-      { x: 64, y: 64, w: 300, h: 220 },
-      { x: 396, y: 64, w: 300, h: 220 },
-      { x: 64, y: 312, w: 300, h: 220 },
-      { x: 396, y: 312, w: 300, h: 220 },
-    ],
-  },
-]
-
-function placeholderPng() {
-  const canvas = document.createElement("canvas")
-  canvas.width = 64
-  canvas.height = 64
-  const context = canvas.getContext("2d")
-  if (!context) return ""
-  context.fillStyle = "#e2e8f0"
-  context.fillRect(0, 0, 64, 64)
-  context.strokeStyle = "#94a3b8"
-  context.strokeRect(8, 8, 48, 48)
-  return canvas.toDataURL("image/png")
-}
+import { addElement, createDocument, STUDIO_SCHEMA_VERSION } from "../lib/document"
+import { createFrameElement, createGridFrames, FRAME_PRESETS, GRID_PRESETS } from "../lib/frames"
 
 export default function StudioLayoutsPage() {
   const router = useRouter()
@@ -63,17 +19,12 @@ export default function StudioLayoutsPage() {
   const needle = query.trim().toLowerCase()
 
   const frames = useMemo(
-    () =>
-      SHAPE_LIBRARY.filter(
-        (shape) =>
-          (FRAME_IDS.has(shape.id) || shape.category === "Frames") &&
-          (!needle || shape.label.toLowerCase().includes(needle)),
-      ),
+    () => FRAME_PRESETS.filter((frame) => !needle || frame.label.toLowerCase().includes(needle)),
     [needle],
   )
 
   const grids = useMemo(
-    () => GRID_PRESETS.filter((grid) => !needle || grid.name.toLowerCase().includes(needle)),
+    () => GRID_PRESETS.filter((grid) => !needle || grid.label.toLowerCase().includes(needle)),
     [needle],
   )
 
@@ -99,7 +50,7 @@ export default function StudioLayoutsPage() {
     <div className="space-y-6 px-4 md:px-6">
       <PageHeader
         title="Frames & Grids"
-        subtitle="Insert photo frames and collage grids into a new design. Replace each placeholder image from the editor."
+        subtitle="Insert photo frames and collage grids into a new design. Drop an uploaded image onto each empty frame in the editor."
       />
       <Input
         value={query}
@@ -123,13 +74,13 @@ export default function StudioLayoutsPage() {
                 void openWithElements(frame.label, () => {
                   let document = createDocument()
                   const page = document.pages[0]
-                  document = addElement(document, page.id, frame.element())
+                  document = addElement(document, page.id, createFrameElement(frame, { x: 80, y: 80 }))
                   return document
                 })
               }
             >
               <span>{frame.label}</span>
-              <span className="text-xs text-muted-foreground">Open</span>
+              <span className="text-xs text-muted-foreground">{frame.width} × {frame.height}</span>
             </Button>
           ))}
           {frames.length === 0 ? <p className="text-sm text-muted-foreground">No frames match that search.</p> : null}
@@ -147,33 +98,18 @@ export default function StudioLayoutsPage() {
               className="h-auto justify-between px-4 py-3"
               disabled={busy}
               onClick={() =>
-                void openWithElements(grid.name, () => {
+                void openWithElements(grid.label, () => {
                   let document = createDocument()
                   const page = document.pages[0]
-                  const groupId = createId()
-                  const src = placeholderPng()
-                  grid.cells.forEach((cell, index) => {
-                    document = addElement(
-                      document,
-                      page.id,
-                      createImageElement(src, {
-                        name: `${grid.name} ${index + 1}`,
-                        x: cell.x,
-                        y: cell.y,
-                        width: cell.w,
-                        height: cell.h,
-                        frame: "rect",
-                        fit: "cover",
-                        groupId,
-                      }),
-                    )
+                  createGridFrames(grid).forEach((frame) => {
+                    document = addElement(document, page.id, frame)
                   })
                   return document
                 })
               }
             >
-              <span>{grid.name}</span>
-              <span className="text-xs text-muted-foreground">{grid.cells.length} cells</span>
+              <span>{grid.label}</span>
+              <span className="text-xs text-muted-foreground">{grid.cells.length} frames</span>
             </Button>
           ))}
           {grids.length === 0 ? <p className="text-sm text-muted-foreground">No grids match that search.</p> : null}

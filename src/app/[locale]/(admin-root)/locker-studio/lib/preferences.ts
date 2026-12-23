@@ -10,7 +10,7 @@ export type StudioPreferences = {
 export const STUDIO_PREFS_KEY = "locker-studio-preferences"
 
 export const DEFAULT_STUDIO_PREFERENCES: StudioPreferences = {
-  defaultZoom: 1,
+  defaultZoom: 0.6,
   rulers: false,
   showGuides: true,
   showMargins: true,

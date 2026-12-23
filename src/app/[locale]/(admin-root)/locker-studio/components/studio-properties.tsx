@@ -16,6 +16,7 @@ import {
 import { PAGE_PRESETS, alignElement, type StudioElement, type StudioPage, type TextAlign } from "../lib/document"
 import { cn } from "@/lib/utils"
 import { StudioFontSelect } from "./studio-font-select"
+import { HexColorInput } from "./studio-color-picker"
 
 type Props = {
   page: StudioPage
@@ -34,10 +35,13 @@ type Props = {
   onDuplicateLayer: (id: string) => void
   onDeleteLayer: (id: string) => void
   crop: { id: string; x: number; y: number; w: number; h: number } | null
+  frameEdit?: { id: string; offsetX: number; offsetY: number; scale: number } | null
+  onFrameEdit?: (edit: { id: string; offsetX: number; offsetY: number; scale: number }) => void
   onStartCrop: () => void
   onApplyCrop: () => void
   onCancelCrop: () => void
   onReplaceImage: () => void
+  onClearFrameImage?: () => void
 }
 
 function NumberField({
@@ -65,13 +69,13 @@ function NumberField({
   )
 }
 
-export function StudioProperties({ page, element, onPageChange, onElementChange, onReorder, onLayerPatch, selectedIds, onSelectIds, onAlign, onDistribute, onGroup, onUngroup, onReorderLayer, onDuplicateLayer, onDeleteLayer, crop, onStartCrop, onApplyCrop, onCancelCrop, onReplaceImage }: Props) {
+export function StudioProperties({ page, element, onPageChange, onElementChange, onReorder, onLayerPatch, selectedIds, onSelectIds, onAlign, onDistribute, onGroup, onUngroup, onReorderLayer, onDuplicateLayer, onDeleteLayer, crop, frameEdit, onFrameEdit, onStartCrop, onApplyCrop, onCancelCrop, onReplaceImage, onClearFrameImage }: Props) {
   const [recentColors, setRecentColors] = useState<string[]>([])
   const remember = (color: string) => {
     setRecentColors((current) => [color, ...current.filter((item) => item !== color)].slice(0, 8))
   }
   return (
-    <div className="max-h-[min(70vh,640px)] w-72 overflow-y-auto pr-1">
+    <div className="editor-scrollbar-hidden max-h-[min(70vh,640px)] w-[min(18rem,calc(100vw-2.5rem))] overflow-y-auto pr-1">
       <h2 className="text-sm font-semibold">Properties</h2>
       <div className="mt-4 space-y-3">
         <label className="space-y-1">
@@ -204,7 +208,7 @@ export function StudioProperties({ page, element, onPageChange, onElementChange,
               <ColorField label="Text colour" value={element.fill} onChange={(fill) => { remember(fill); onElementChange({ fill }) }} />
               <label className="space-y-1">
                 <span className="text-xs text-muted-foreground">Hex</span>
-                <Input value={element.fill} onChange={(event) => onElementChange({ fill: event.target.value })} className="h-8" aria-label="Text colour hex" />
+                <HexColorInput value={element.fill} onChange={(fill) => onElementChange({ fill })} className="h-8" aria-label="Text colour hex" />
               </label>
               <ColorField label="Background" value={element.background || "#ffffff"} onChange={(background) => { remember(background); onElementChange({ background }) }} />
               <ColorField label="Outline colour" value={element.stroke} onChange={(stroke) => onElementChange({ stroke })} />
@@ -240,12 +244,16 @@ export function StudioProperties({ page, element, onPageChange, onElementChange,
               </label>
               <label className="space-y-1">
                 <span className="text-xs text-muted-foreground">Frame</span>
-                <Select value={element.frame ?? "rect"} onValueChange={(frame) => onElementChange({ frame: frame as "rect" | "rounded" | "circle" })}>
+                <Select value={element.frame ?? "rect"} onValueChange={(frame) => onElementChange({ frame: frame as "rect" | "rounded" | "circle" | "ellipse" | "triangle" | "star" | "hexagon" })}>
                   <SelectTrigger className="h-8" aria-label="Image frame"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="rect">Rectangle</SelectItem>
                     <SelectItem value="rounded">Rounded</SelectItem>
                     <SelectItem value="circle">Circle</SelectItem>
+                    <SelectItem value="ellipse">Ellipse</SelectItem>
+                    <SelectItem value="triangle">Triangle</SelectItem>
+                    <SelectItem value="star">Star</SelectItem>
+                    <SelectItem value="hexagon">Hexagon</SelectItem>
                   </SelectContent>
                 </Select>
               </label>
@@ -259,15 +267,31 @@ export function StudioProperties({ page, element, onPageChange, onElementChange,
               <div className="grid grid-cols-2 gap-1">
                 <Button variant="outline" size="sm" onClick={() => onElementChange({ flipX: !element.flipX })}>Flip horizontal</Button>
                 <Button variant="outline" size="sm" onClick={() => onElementChange({ flipY: !element.flipY })}>Flip vertical</Button>
-                <Button variant="outline" size="sm" onClick={onStartCrop}>Crop</Button>
+                <Button variant="outline" size="sm" onClick={onStartCrop}>{element.isFrame ? "Edit image" : "Crop"}</Button>
                 <Button variant="outline" size="sm" onClick={onReplaceImage}>Replace</Button>
+                {element.isFrame ? <Button variant="outline" size="sm" onClick={onClearFrameImage}>Remove image</Button> : null}
                 <Button variant="outline" size="sm" onClick={() => onDuplicateLayer(element.id)}>Duplicate</Button>
                 <Button variant="outline" size="sm" onClick={() => onDeleteLayer(element.id)}>Delete</Button>
               </div>
-              {crop?.id === element.id ? (
-                <div className="grid grid-cols-2 gap-1">
-                  <Button size="sm" onClick={onApplyCrop}>Apply crop</Button>
-                  <Button variant="outline" size="sm" onClick={onCancelCrop}>Cancel</Button>
+              {crop?.id === element.id || frameEdit?.id === element.id ? (
+                <div className="space-y-2">
+                  {frameEdit?.id === element.id ? (
+                    <label className="space-y-1">
+                      <span className="text-xs text-muted-foreground">Zoom inside frame</span>
+                      <Input
+                        type="range"
+                        min={1}
+                        max={4}
+                        step={0.05}
+                        value={frameEdit.scale}
+                        onChange={(event) => onFrameEdit?.({ ...frameEdit, scale: Number(event.target.value) })}
+                      />
+                    </label>
+                  ) : null}
+                  <div className="grid grid-cols-2 gap-1">
+                    <Button size="sm" onClick={onApplyCrop}>{frameEdit?.id === element.id ? "Apply" : "Apply crop"}</Button>
+                    <Button variant="outline" size="sm" onClick={onCancelCrop}>Cancel</Button>
+                  </div>
                 </div>
               ) : null}
             </div>

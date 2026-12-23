@@ -381,6 +381,18 @@ input[type=number]::-webkit-outer-spin-button {
   scrollbar-color: var(--sidebar-scrollbar) var(--sidebar-scrollbar-track);
 }
 
+/* Hide Locker Studio editor scrollbars without disabling scrolling */
+.editor-scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.editor-scrollbar-hidden::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 /* Form builder rich text block (editor + rendered output) */
 .rich-text-content {
   line-height: 1.6;

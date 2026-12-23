@@ -80,7 +80,8 @@ function validateElement(element: unknown, path: string, errors: string[]) {
     if (!ALIGNS.has(String(element.align))) errors.push(`${path}.align: unsupported`)
   }
   if (element.type === "image") {
-    if (typeof element.src !== "string" || !isSafeImageSource(element.src)) {
+    const emptyFrame = element.isFrame === true && element.src === ""
+    if (typeof element.src !== "string" || (!emptyFrame && !isSafeImageSource(element.src))) {
       errors.push(`${path}.src: image source must be https or a bitmap data URL`)
     }
   }

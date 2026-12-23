@@ -16,53 +16,38 @@ type Props = {
 }
 
 export function StudioPages({ pages, activeId, onSelect, onAdd, onDuplicate, onDelete, onMove }: Props) {
+  const activeIndex = Math.max(0, pages.findIndex((page) => page.id === activeId))
   return (
-    <div className="pointer-events-auto flex h-20 items-center gap-3 rounded-lg border bg-card/95 px-3 shadow-md backdrop-blur-sm">
-      <div className="flex gap-2 overflow-x-auto">
+    <div className="flex h-12 min-w-0 flex-1 items-center gap-2">
+      <div className="editor-scrollbar-hidden flex min-w-0 flex-1 gap-1.5 overflow-x-auto">
         {pages.map((page, index) => (
           <button
             key={page.id}
             type="button"
             onClick={() => onSelect(page.id)}
+            aria-label={`Page ${index + 1}`}
             className={cn(
-              "flex w-16 shrink-0 flex-col items-center gap-1 rounded-md border p-1 text-[10px]",
-              page.id === activeId ? "border-primary ring-2 ring-primary/30" : "border-border",
+              "flex h-9 w-12 shrink-0 flex-col items-center justify-center rounded-md border bg-white text-[10px]",
+              page.id === activeId ? "border-primary ring-2 ring-primary/25" : "border-border",
             )}
           >
-            <span
-              className="block h-12 w-full rounded-sm border"
-              style={{ background: page.background }}
-            >
-              <span className="block h-full w-full overflow-hidden">
-                {page.elements.slice(0, 4).map((element) => (
-                  <span
-                    key={element.id}
-                    className="block"
-                    style={{
-                      height: 3,
-                      width: `${Math.min(100, (element.width / page.width) * 100)}%`,
-                      marginTop: 2,
-                      marginLeft: `${Math.min(80, (element.x / page.width) * 100)}%`,
-                      background: element.fill,
-                    }}
-                  />
-                ))}
-              </span>
-            </span>
+            <span className="block h-4 w-7 rounded-sm border" style={{ background: page.background }} />
             {index + 1}
           </button>
         ))}
       </div>
-      <div className="ml-auto flex gap-1">
+      <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{activeIndex + 1} / {pages.length}</span>
+      <div className="ml-auto flex shrink-0 items-center gap-1">
         <StudioIconButton label="Move page earlier" onClick={() => onMove(-1)}>
           <ChevronLeft className="size-[18px]" />
         </StudioIconButton>
         <StudioIconButton label="Move page later" onClick={() => onMove(1)}>
           <ChevronRight className="size-[18px]" />
         </StudioIconButton>
-        <StudioIconButton label="Add page" onClick={onAdd}>
-          <Plus className="size-[18px]" />
-        </StudioIconButton>
+        <button type="button" onClick={onAdd} className="inline-flex h-8 items-center gap-1 rounded-md border border-border/80 bg-background px-2 text-xs font-medium hover:bg-accent">
+          <Plus className="size-3.5" />
+          Add page
+        </button>
         <StudioIconButton label="Duplicate page" onClick={onDuplicate}>
           <Copy className="size-[18px]" />
         </StudioIconButton>

@@ -3,14 +3,18 @@ import {
   addElement,
   createDocument,
   createShapeElement,
+  createImageElement,
   createTextElement,
+  fitImageOnPage,
   duplicateElements,
   duplicatePage,
   removeElements,
   removePage,
   reorderElement,
+  updateElement,
 } from "./document"
 import { commit, createHistory, redo, undo } from "./history"
+import { createFrameElement, findFrameAt, placeImageInFrame } from "./frames"
 
 describe("studio document", () => {
   it("keeps stable ids when adding and duplicating objects", () => {
@@ -45,6 +49,37 @@ describe("studio document", () => {
 
     const cleared = removeElements(next, pageId, [a.id])
     expect(cleared.pages[0].elements.map((item) => item.id)).toEqual([b.id])
+  })
+
+  it("centres a library image and keeps its aspect ratio", () => {
+    const placed = fitImageOnPage(1600, 800, 794, 1123)
+    expect(placed.width / placed.height).toBeCloseTo(2, 1)
+    expect(placed.x).toBe(Math.round((794 - placed.width) / 2))
+    expect(placed.y).toBe(Math.round((1123 - placed.height) / 2))
+    const image = createImageElement("https://cdn.example.com/photo.png", { ...placed, lockRatio: true })
+    expect(image.src).toBe("https://cdn.example.com/photo.png")
+    expect(image.lockRatio).toBe(true)
+  })
+
+  it("places an image in a frame without changing the frame geometry", () => {
+    const frame = createFrameElement({ label: "Circle", width: 180, height: 180, frame: "circle", lockRatio: true }, { x: 40, y: 60 })
+    expect(frame.isFrame).toBe(true)
+    expect(frame.src).toBe("")
+    const filled = { ...frame, ...placeImageInFrame(frame, "https://cdn.example.com/photo.png") }
+    expect(filled.src).toBe("https://cdn.example.com/photo.png")
+    expect(filled.x).toBe(40)
+    expect(filled.y).toBe(60)
+    expect(filled.width).toBe(180)
+    expect(filled.height).toBe(180)
+    expect(filled.frame).toBe("circle")
+    expect(findFrameAt([filled], 130, 150)?.id).toBe(frame.id)
+    const doc = createDocument()
+    const pageId = doc.pages[0].id
+    let history = createHistory(addElement(doc, pageId, frame))
+    history = commit(history, updateElement(history.present, pageId, frame.id, placeImageInFrame(frame, "https://cdn.example.com/photo.png")))
+    expect((history.present.pages[0].elements[0] as typeof filled).src).toBe("https://cdn.example.com/photo.png")
+    history = undo(history)
+    expect((history.present.pages[0].elements[0] as typeof frame).src).toBe("")
   })
 
   it("undo and redo restore completed operations", () => {

@@ -4,6 +4,9 @@ export const STUDIO_SCHEMA_VERSION = 1
 
 export type TextAlign = "left" | "center" | "right" | "justify"
 export type FontStyle = "normal" | "bold" | "italic" | "bold italic"
+export type TextCase = "none" | "uppercase" | "lowercase" | "title"
+export type ListStyle = "none" | "bullet" | "numbered" | "dash"
+export type ElementAnimation = "none" | "fade" | "rise" | "pop"
 
 export type ElementBase = {
   id: string
@@ -21,6 +24,7 @@ export type ElementBase = {
   hidden?: boolean
   groupId?: string
   lockRatio?: boolean
+  animation?: ElementAnimation
 }
 
 export type TextElement = ElementBase & {
@@ -43,7 +47,11 @@ export type TextElement = ElementBase & {
   shadowBlur?: number
   shadowOffsetX?: number
   shadowOffsetY?: number
+  textCase?: TextCase
+  listStyle?: ListStyle
 }
+
+export type FrameShape = "rect" | "rounded" | "circle" | "ellipse" | "triangle" | "star" | "hexagon"
 
 export type ImageElement = ElementBase & {
   type: "image"
@@ -59,7 +67,11 @@ export type ImageElement = ElementBase & {
   brightness?: number
   contrast?: number
   saturation?: number
-  frame?: "rect" | "rounded" | "circle"
+  frame?: FrameShape
+  isFrame?: boolean
+  imageOffsetX?: number
+  imageOffsetY?: number
+  imageScale?: number
 }
 
 export type ShapeElement = ElementBase & {
@@ -159,6 +171,31 @@ export function createImageElement(src: string, partial: Partial<ImageElement> =
     src,
     ...partial,
     id: partial.id ?? createId(),
+  }
+}
+
+export function fitImageOnPage(
+  naturalWidth: number,
+  naturalHeight: number,
+  pageWidth: number,
+  pageHeight: number,
+) {
+  const ratio = Math.max(1, naturalWidth) / Math.max(1, naturalHeight)
+  const maxWidth = Math.min(420, pageWidth * 0.8)
+  const maxHeight = Math.min(420, pageHeight * 0.8)
+  let width = maxWidth
+  let height = width / ratio
+  if (height > maxHeight) {
+    height = maxHeight
+    width = height * ratio
+  }
+  width = Math.max(24, Math.round(width))
+  height = Math.max(24, Math.round(height))
+  return {
+    width,
+    height,
+    x: Math.round((pageWidth - width) / 2),
+    y: Math.round((pageHeight - height) / 2),
   }
 }
 

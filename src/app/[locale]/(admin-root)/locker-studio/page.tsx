@@ -147,7 +147,7 @@ export default function LockerStudioPage() {
   }
 
   return (
-    <div className="-my-4 flex min-h-[calc(100dvh-7.5rem)] flex-col bg-background md:-my-6">
+    <div className="-my-4 flex min-h-[calc(100dvh-var(--header-height))] flex-col bg-background md:-my-6">
       <div className="bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-violet-100 via-sky-50 to-background px-6 pb-8 pt-10 dark:from-violet-950/40 dark:via-background">
         <h1 className="text-center text-4xl font-semibold tracking-tight text-violet-700 dark:text-violet-300">
           What will you design today?

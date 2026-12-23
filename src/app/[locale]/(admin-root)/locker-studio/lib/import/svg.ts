@@ -4,6 +4,7 @@ import {
   createId,
   createImageElement,
   createPage,
+  type StudioDocument,
 } from "../document"
 import type { StudioImportError, StudioImportResult } from "./types"
 import { summarizeDocument } from "./validate-document"
@@ -126,7 +127,7 @@ export async function importSvgAsImageDocument(
     elements: [image],
   })
 
-  const documentModel = {
+  const documentModel: StudioDocument = {
     ...createDocument(),
     schemaVersion: STUDIO_SCHEMA_VERSION,
     id: createId(),

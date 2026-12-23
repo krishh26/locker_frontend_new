@@ -42,6 +42,30 @@ export type StudioTemplateRecord = {
 
 type Envelope<T> = { status: boolean; message?: string; data: T }
 
+export type StudioAssetRecord = {
+  id: number
+  filename: string
+  url: string
+  key: string
+  mime_type: string
+  file_size: number
+  created_at: string
+}
+
+export type StudioAssetListParams = {
+  q?: string
+  page?: number
+  limit?: number
+  recent?: boolean
+}
+
+export type StudioAssetList = {
+  items: StudioAssetRecord[]
+  page: number
+  limit: number
+  total: number
+}
+
 export type StudioTemplateListParams = {
   q?: string
   category?: string
@@ -84,7 +108,7 @@ export type UpdateStudioTemplateBody = {
 export const studioApi = createApi({
   reducerPath: "studioApi",
   baseQuery,
-  tagTypes: ["StudioDesign", "StudioVersion", "StudioTemplate"],
+  tagTypes: ["StudioDesign", "StudioVersion", "StudioTemplate", "StudioAsset"],
   endpoints: (builder) => ({
     listStudioDesigns: builder.query<Envelope<StudioDesignRecord[]>, void>({
       query: () => "/studio-design",
@@ -134,13 +158,29 @@ export const studioApi = createApi({
     downloadStudioExport: builder.mutation<{ status: boolean; data: { url: string } }, { designId: number; exportId: number }>({
       query: ({ designId, exportId }) => `/studio-design/${designId}/exports/${exportId}/download`,
     }),
-    uploadStudioImage: builder.mutation<{ status: boolean; data: { url: string; key: string } }, File>({
+    uploadStudioImage: builder.mutation<{ status: boolean; data: StudioAssetRecord }, File>({
       query: (file) => {
         const body = new FormData()
         body.append("file", file)
-        body.append("folder", "LockerStudio")
-        return { url: "/upload/file", method: "POST", body }
+        return { url: "/studio-asset", method: "POST", body }
       },
+      invalidatesTags: ["StudioAsset"],
+    }),
+    listStudioAssets: builder.query<Envelope<StudioAssetList>, StudioAssetListParams | void>({
+      query: (params) => {
+        const search = new URLSearchParams()
+        if (params?.q) search.set("q", params.q)
+        if (params?.page) search.set("page", String(params.page))
+        if (params?.limit) search.set("limit", String(params.limit))
+        if (params?.recent) search.set("recent", "1")
+        const qs = search.toString()
+        return `/studio-asset${qs ? `?${qs}` : ""}`
+      },
+      providesTags: ["StudioAsset"],
+    }),
+    deleteStudioAsset: builder.mutation<Envelope<{ id: number }>, number>({
+      query: (id) => ({ url: `/studio-asset/${id}`, method: "DELETE" }),
+      invalidatesTags: ["StudioAsset"],
     }),
     listStudioTemplates: builder.query<Envelope<StudioTemplateRecord[]>, StudioTemplateListParams | void>({
       query: (params) => {
@@ -194,6 +234,8 @@ export const {
   useListStudioVersionsQuery,
   useRestoreStudioVersionMutation,
   useUploadStudioImageMutation,
+  useListStudioAssetsQuery,
+  useDeleteStudioAssetMutation,
   useStartStudioExportMutation,
   useLazyGetStudioExportQuery,
   useDownloadStudioExportMutation,

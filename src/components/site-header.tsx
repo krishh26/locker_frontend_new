@@ -191,8 +191,8 @@ export function SiteHeader() {
     : null
 
   return (
-    <header className="flex h-(--header-height) shrink-0 items-center border-b transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-(--header-height)">
-      <div className="flex w-full min-w-0 items-center gap-1 px-2 py-2 sm:gap-1.5 sm:px-4 md:gap-2 lg:px-6 lg:py-3">
+    <header className="flex h-(--header-height) w-full min-w-0 max-w-full shrink-0 items-center border-b transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-(--header-height)">
+      <div className="flex w-full min-w-0 max-w-full items-center gap-1 px-2 py-2 sm:gap-1.5 sm:px-4 md:gap-2 lg:px-6 lg:py-3">
         <SidebarTrigger className="-ml-1 shrink-0" />
         <Separator
           orientation="vertical"
@@ -201,7 +201,7 @@ export function SiteHeader() {
         <div className="min-w-0 flex-1 max-w-sm" />
 
         {/* Mobile */}
-        <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1 sm:gap-1.5 md:hidden">
+        <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-1.5 md:hidden">
           {isAuthenticated && (
             <div className={headerActionWrapClass}>
               <NotificationBell />
@@ -291,7 +291,7 @@ export function SiteHeader() {
         </div>
 
         {/* Tablet/Desktop */}
-        <div className="ml-auto hidden min-w-0 shrink-0 items-center gap-1.5 md:flex lg:gap-2">
+        <div className="ml-auto hidden min-w-0 items-center gap-1 md:flex lg:gap-2">
           <div className={headerActionWrapClass}>
             <ModeToggle variant="outline" />
           </div>

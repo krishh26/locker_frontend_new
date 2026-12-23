@@ -24,15 +24,17 @@ type Props = ComponentProps<typeof Button> & {
 export function StudioIconButton({ label, side = "bottom", children, className, ...props }: Props) {
   const fine = useFinePointer()
   return (
-    <Tooltip delayDuration={400} open={fine ? undefined : false}>
+    <Tooltip delayDuration={400}>
       <TooltipTrigger asChild>
         <Button size="icon" variant="ghost" aria-label={label} className={className ?? "size-8"} {...props}>
           {children}
         </Button>
       </TooltipTrigger>
-      <TooltipContent side={side} sideOffset={8}>
-        {label}
-      </TooltipContent>
+      {fine ? (
+        <TooltipContent side={side} sideOffset={8}>
+          {label}
+        </TooltipContent>
+      ) : null}
     </Tooltip>
   )
 }

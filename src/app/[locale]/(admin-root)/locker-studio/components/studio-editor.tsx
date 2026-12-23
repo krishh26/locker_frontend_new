@@ -2,28 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
-  AlignCenter,
-  AlignJustify,
-  AlignLeft,
-  AlignRight,
-  Bold,
   Copy,
   FileDown,
-  Italic,
-  Grid3x3,
   LayoutTemplate,
-  Magnet,
   Maximize,
   Redo2,
-  Ruler,
   PanelRight,
-  SquareDashed,
-  Strikethrough,
   Trash2,
-  Underline,
   Undo2,
   ZoomIn,
   ZoomOut,
+  MoreHorizontal,
 } from "lucide-react"
 import { toast } from "sonner"
 import { Link } from "@/i18n/navigation"
@@ -35,17 +24,26 @@ import { Textarea } from "@/components/ui/textarea"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
   addElement,
   addPage,
   createId,
   createPage,
   createTextElement,
   createImageElement,
+  fitImageOnPage,
   duplicateElements,
   groupElements,
   ungroupElements,
   nudgeElements,
   placeElements,
+  alignElement,
   alignSelection,
   distributeElements,
   reorderLayer,
@@ -70,7 +68,7 @@ import { StudioHistory } from "./studio-history"
 import { StudioTools } from "./studio-tools"
 import { StudioIconButton } from "./studio-icon-button"
 import { type StudioTemplate } from "../lib/templates"
-import { StudioFontSelect } from "./studio-font-select"
+import { StudioPositionPanel } from "./studio-position-panel"
 import { GOOGLE_FONTS_STYLESHEET } from "../lib/fonts"
 import { readStudioPreferences } from "../lib/preferences"
 import { nextSaveAfterFailure } from "../lib/save-queue"
@@ -83,6 +81,7 @@ import {
   useUploadStudioImageMutation,
 } from "@/store/api/studio/studioApi"
 import { TEMPLATE_CATEGORIES } from "../lib/templates"
+import { clearFrameImage, isPhotoFrame, placeImageInFrame } from "../lib/frames"
 
 type SaveState = "saved" | "saving" | "error" | "conflict"
 
@@ -119,6 +118,9 @@ export function StudioEditor({
   const fileRef = useRef<HTMLInputElement>(null)
   const backgroundTarget = useRef(false)
   const [crop, setCrop] = useState<{ id: string; x: number; y: number; w: number; h: number } | null>(null)
+  const [frameEdit, setFrameEdit] = useState<{ id: string; offsetX: number; offsetY: number; scale: number } | null>(null)
+  const [positionOpen, setPositionOpen] = useState(false)
+  const [animationPreview, setAnimationPreview] = useState(0)
   const revisionRef = useRef(initialRevision)
   const skipSave = useRef(true)
   const savingRef = useRef(false)
@@ -196,7 +198,8 @@ export function StudioEditor({
       replaceId.current = null
       try {
         const uploaded = await uploadImage(files[0]).unwrap()
-        patchElement(id, { src: uploaded.data.url })
+        const target = doc.pages.flatMap((item) => item.elements).find((element) => element.id === id)
+        patchElement(id, target && isPhotoFrame(target) ? placeImageInFrame(target, uploaded.data.url) : { src: uploaded.data.url })
       } catch {
         setUploadError("Could not replace the image")
         toast.error("Could not replace the image")
@@ -210,7 +213,20 @@ export function StudioEditor({
     for (const [index, file] of files.entries()) {
       try {
         const uploaded = await uploadImage(file).unwrap()
-        elements.push(createImageElement(uploaded.data.url, { x: 80 + index * 28, y: 80 + index * 28 }))
+        const size = await new Promise<{ width: number; height: number }>((resolve) => {
+          const image = new window.Image()
+          image.onload = () => resolve({ width: image.naturalWidth || 280, height: image.naturalHeight || 180 })
+          image.onerror = () => resolve({ width: 280, height: 180 })
+          image.src = uploaded.data.url
+        })
+        const placed = fitImageOnPage(size.width, size.height, page.width, page.height)
+        elements.push(createImageElement(uploaded.data.url, {
+          ...placed,
+          x: placed.x + index * 16,
+          y: placed.y + index * 16,
+          lockRatio: true,
+          name: file.name,
+        }))
       } catch {
         failed += 1
       }
@@ -501,7 +517,10 @@ export function StudioEditor({
         event.preventDefault()
         setSelectedIds(page.elements.filter((element) => !element.hidden).map((element) => element.id))
       }
-      if (event.key === "Escape") setSelectedId(null)
+      if (event.key === "Escape") {
+        if (document.querySelector("[data-slot='popover-content'][data-state='open'], [data-slot='dropdown-menu-content'][data-state='open']")) return
+        setSelectedId(null)
+      }
       if ((event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "ArrowUp" || event.key === "ArrowDown") && selectedIds.length > 0) {
         event.preventDefault()
         const step = event.shiftKey ? 10 : 1
@@ -524,6 +543,9 @@ export function StudioEditor({
   }, [addComment, addCurrentPage, apply, copySelection, deleteSelection, doc, duplicateCurrentPage, duplicateSelection, page, pasteClipboard, patchElement, selected, selectedId, selectedIds])
 
   const pageThumbs = useMemo(() => doc.pages, [doc.pages])
+  const textElement = selected?.type === "text" ? selected : null
+  const toolbarGroup = "flex shrink-0 items-center gap-2"
+  const toolbarSeparator = "mx-2 hidden h-6 sm:block"
 
   useEffect(() => {
     if (!playing) return
@@ -536,9 +558,11 @@ export function StudioEditor({
   }, [doc.pages, playIndex, playing, timing])
 
   return (
-    <div className="-my-4 flex h-[calc(100dvh-7.5rem)] min-h-[640px] flex-col overflow-hidden border-y bg-background md:-my-6">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b px-3">
-        <Button variant="ghost" size="sm" asChild>
+    <div className="@container/studio -my-4 flex h-[calc(100dvh-var(--header-height))] min-h-0 w-full min-w-0 max-w-full flex-col overflow-hidden bg-background md:-my-6">
+      <header className="flex w-full min-w-0 max-w-full shrink-0 flex-col border-b bg-background">
+        <div className="flex h-12 w-full min-w-0 shrink-0 flex-nowrap items-center gap-2 overflow-x-auto px-3 sm:gap-0 md:px-4">
+        <div className="flex min-w-0 items-center gap-2">
+        <Button variant="ghost" size="sm" asChild className="shrink-0">
           <Link href="/locker-studio">Documents</Link>
         </Button>
         <Input
@@ -548,131 +572,67 @@ export function StudioEditor({
             const name = event.target.value.trim() || "Untitled newsletter"
             if (name !== doc.name) apply({ ...doc, name })
           }}
-          className="h-8 max-w-xs"
+          className="h-8 w-28 min-w-0 max-w-[12rem] border-transparent bg-transparent shadow-none hover:border-input focus-visible:border-input sm:w-40 md:max-w-xs"
           aria-label="Document name"
         />
-        <Separator orientation="vertical" className="mx-1 h-6" />
+        </div>
+        <Separator orientation="vertical" className={toolbarSeparator} />
+        <div className={toolbarGroup}>
         <StudioIconButton label="Undo" disabled={history.past.length === 0} onClick={() => setHistory((current) => undo(current))}>
           <Undo2 className="size-[18px]" />
         </StudioIconButton>
         <StudioIconButton label="Redo" disabled={history.future.length === 0} onClick={() => setHistory((current) => redo(current))}>
           <Redo2 className="size-[18px]" />
         </StudioIconButton>
-        <Separator orientation="vertical" className="mx-1 h-6" />
-        <StudioIconButton label="Zoom out" onClick={() => setZoom((value) => Math.max(0.25, Number((value - 0.1).toFixed(2))))}>
-          <ZoomOut className="size-[18px]" />
-        </StudioIconButton>
-        <span className="w-12 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
-        <StudioIconButton label="Zoom in" onClick={() => setZoom((value) => Math.min(2, Number((value + 0.1).toFixed(2))))}>
-          <ZoomIn className="size-[18px]" />
-        </StudioIconButton>
-        <StudioIconButton label="Fit page" onClick={() => setZoom(Math.min(1.5, Math.max(0.25, 720 / page.width)))}>
-          <Maximize className="size-[18px]" />
-        </StudioIconButton>
-        <StudioIconButton label={rulers ? "Hide rulers" : "Show rulers"} variant={rulers ? "secondary" : "ghost"} aria-pressed={rulers} onClick={() => setRulers((value) => !value)}>
-          <Ruler className="size-[18px]" />
-        </StudioIconButton>
-        <StudioIconButton label={showGuides ? "Hide guides" : "Show guides"} variant={showGuides ? "secondary" : "ghost"} aria-pressed={showGuides} onClick={() => setShowGuides((value) => !value)}>
-          <SquareDashed className="size-[18px]" />
-        </StudioIconButton>
-        <StudioIconButton label={showMargins ? "Hide page margins" : "Show page margins"} variant={showMargins ? "secondary" : "ghost"} aria-pressed={showMargins} onClick={() => setShowMargins((value) => !value)}>
-          <span className="text-[10px]">M</span>
-        </StudioIconButton>
-        <StudioIconButton label={snap ? "Turn snapping off" : "Snap to edges, objects, margins and guides"} variant={snap ? "secondary" : "ghost"} aria-pressed={snap} onClick={() => setSnap((value) => !value)}>
-          <Magnet className="size-[18px]" />
-        </StudioIconButton>
-        <StudioIconButton label={grid ? "Hide grid" : "Show grid"} variant={grid ? "secondary" : "ghost"} aria-pressed={grid} onClick={() => setGrid((value) => !value)}>
-          <Grid3x3 className="size-[18px]" />
-        </StudioIconButton>
-        {grid ? (
-          <select aria-label="Grid spacing" className="h-8 rounded-md border bg-background px-1 text-xs" value={gridSize} onChange={(event) => setGridSize(Number(event.target.value))}>
-            <option value={8}>8</option>
-            <option value={16}>16</option>
-            <option value={32}>32</option>
-          </select>
-        ) : null}
-        {selected?.type === "text" ? (
-          <>
-            <Separator orientation="vertical" className="mx-1 h-6" />
-            <div className="flex items-center">
-              <StudioIconButton label="Decrease font size" onClick={() => patchElement(selected.id, { fontSize: Math.max(1, selected.fontSize - 1) })}>
-                <span className="text-sm">−</span>
-              </StudioIconButton>
-              <Input
-                aria-label="Font size"
-                type="number"
-                value={selected.fontSize}
-                onChange={(event) => patchElement(selected.id, { fontSize: Math.max(1, Number(event.target.value) || 1) })}
-                className="h-8 w-14 px-1 text-center"
-              />
-              <StudioIconButton label="Increase font size" onClick={() => patchElement(selected.id, { fontSize: selected.fontSize + 1 })}>
-                <span className="text-sm">+</span>
-              </StudioIconButton>
-            </div>
-            <StudioFontSelect
-              value={selected.fontFamily}
-              className="h-8 w-40"
-              onChange={(fontFamily) => patchElement(selected.id, { fontFamily })}
-            />
-            <StudioIconButton
-              variant={selected.fontStyle.includes("bold") ? "secondary" : "ghost"}
-              label="Bold"
-              onClick={() => {
-                const italic = selected.fontStyle.includes("italic")
-                const bold = selected.fontStyle.includes("bold")
-                const next = bold ? (italic ? "italic" : "normal") : italic ? "bold italic" : "bold"
-                patchElement(selected.id, { fontStyle: next })
-              }}
-            >
-              <Bold className="size-[18px]" />
-            </StudioIconButton>
-            <StudioIconButton
-              variant={selected.fontStyle.includes("italic") ? "secondary" : "ghost"}
-              label="Italic"
-              onClick={() => {
-                const bold = selected.fontStyle.includes("bold")
-                const italic = selected.fontStyle.includes("italic")
-                const next = italic ? (bold ? "bold" : "normal") : bold ? "bold italic" : "italic"
-                patchElement(selected.id, { fontStyle: next })
-              }}
-            >
-              <Italic className="size-[18px]" />
-            </StudioIconButton>
-            <StudioIconButton
-              variant={selected.underline ? "secondary" : "ghost"}
-              label="Underline"
-              onClick={() => patchElement(selected.id, { underline: !selected.underline })}
-            >
-              <Underline className="size-[18px]" />
-            </StudioIconButton>
-            <StudioIconButton
-              variant={selected.strikethrough ? "secondary" : "ghost"}
-              label="Strikethrough"
-              onClick={() => patchElement(selected.id, { strikethrough: !selected.strikethrough })}
-            >
-              <Strikethrough className="size-[18px]" />
-            </StudioIconButton>
-            {(["left", "center", "right", "justify"] as const).map((align) => {
-              const Icon = align === "left" ? AlignLeft : align === "center" ? AlignCenter : align === "right" ? AlignRight : AlignJustify
-              return (
-                <StudioIconButton key={align} variant={selected.align === align ? "secondary" : "ghost"} label={`Align ${align}`} onClick={() => patchElement(selected.id, { align })}>
-                  <Icon className="size-[18px]" />
-                </StudioIconButton>
-              )
-            })}
-            <Input aria-label="Text colour" type="color" value={/^#[0-9a-fA-F]{6}$/.test(selected.fill) ? selected.fill : "#111827"} onChange={(event) => patchElement(selected.id, { fill: event.target.value })} className="h-8 w-10 p-1" />
-          </>
-        ) : null}
+        </div>
+        <Separator orientation="vertical" className={toolbarSeparator} />
+        <div className="flex shrink-0 items-center">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="size-8" aria-label="View options">
+                <MoreHorizontal className="size-[18px]" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" collisionPadding={8} className="w-52">
+              <DropdownMenuCheckboxItem checked={rulers} onCheckedChange={(checked) => setRulers(Boolean(checked))}>Rulers</DropdownMenuCheckboxItem>
+              <DropdownMenuCheckboxItem checked={showGuides} onCheckedChange={(checked) => setShowGuides(Boolean(checked))}>Guides</DropdownMenuCheckboxItem>
+              <DropdownMenuCheckboxItem checked={showMargins} onCheckedChange={(checked) => setShowMargins(Boolean(checked))}>Page margins</DropdownMenuCheckboxItem>
+              <DropdownMenuCheckboxItem checked={snap} onCheckedChange={(checked) => setSnap(Boolean(checked))}>Snap</DropdownMenuCheckboxItem>
+              <DropdownMenuCheckboxItem checked={grid} onCheckedChange={(checked) => setGrid(Boolean(checked))}>Grid</DropdownMenuCheckboxItem>
+              {grid ? (
+                <DropdownMenuItem onSelect={(event) => event.preventDefault()} className="justify-between">
+                  Grid spacing
+                  <select aria-label="Grid spacing" className="h-7 rounded-md border bg-background px-1 text-xs" value={gridSize} onChange={(event) => setGridSize(Number(event.target.value))}>
+                    <option value={8}>8</option>
+                    <option value={16}>16</option>
+                    <option value={32}>32</option>
+                  </select>
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+        <Separator orientation="vertical" className={toolbarSeparator} />
+        <div className={toolbarGroup}>
         <StudioHistory designId={designId} revision={revision} disabled={saveState === "saving"} />
         {saveState === "conflict" ? (
-          <Button variant="outline" size="sm" onClick={() => window.location.reload()}>Reload</Button>
-        ) : null}
-        <span className="text-xs text-muted-foreground">
-          {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : saveState === "conflict" ? "Newer copy on the server" : "Save failed"}
-          {saveState === "error" ? (
-            <button type="button" className="ml-2 underline" onClick={() => void flushSave(history.present)}>Retry</button>
-          ) : null}
-        </span>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" size="sm" className="h-8 shrink-0">Conflict</Button>
+            </PopoverTrigger>
+            <PopoverContent align="start" collisionPadding={8} className="w-64 space-y-2 p-3">
+              <p className="text-sm">Newer copy on the server</p>
+              <Button size="sm" onClick={() => window.location.reload()}>Reload</Button>
+            </PopoverContent>
+          </Popover>
+        ) : (
+          <span className="max-w-[7rem] truncate text-xs text-muted-foreground sm:max-w-none">
+            {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : "Save failed"}
+            {saveState === "error" ? (
+              <button type="button" className="ml-2 underline" onClick={() => void flushSave(history.present)}>Retry</button>
+            ) : null}
+          </span>
+        )}
         <StudioIconButton label={isExporting ? "Exporting PDF" : "Export PDF"} disabled={isExporting || saveState === "conflict"} onClick={() => void exportPdf()}>
           <FileDown className="size-[18px]" />
         </StudioIconButton>
@@ -683,14 +643,15 @@ export function StudioEditor({
         >
           <LayoutTemplate className="size-[18px]" />
         </StudioIconButton>
-        <div className="ml-auto flex items-center gap-1">
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           <Popover>
             <PopoverTrigger asChild>
               <Button size="icon" variant="ghost" aria-label="Properties" className="size-8">
                 <PanelRight className="size-[18px]" />
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-auto p-3">
+            <PopoverContent align="end" collisionPadding={8} className="w-auto max-h-[min(32rem,calc(100dvh-6rem))] max-w-[min(24rem,calc(100vw-1.5rem))] overflow-y-auto p-3">
               <StudioProperties
                 page={page}
                 element={selected}
@@ -717,8 +678,26 @@ export function StudioEditor({
                 }}
                 onDeleteLayer={(id) => apply(removeElements(doc, page.id, [id]), selectedId === id ? null : undefined)}
                 crop={crop}
+                frameEdit={frameEdit}
+                onFrameEdit={setFrameEdit}
+                onClearFrameImage={() => {
+                  if (!selected || !isPhotoFrame(selected)) return
+                  patchElement(selected.id, clearFrameImage())
+                  setFrameEdit(null)
+                }}
                 onStartCrop={() => {
                   if (selected?.type !== "image") return
+                  if (isPhotoFrame(selected) && selected.src) {
+                    setCrop(null)
+                    setFrameEdit({
+                      id: selected.id,
+                      offsetX: selected.imageOffsetX ?? 0,
+                      offsetY: selected.imageOffsetY ?? 0,
+                      scale: selected.imageScale ?? 1,
+                    })
+                    return
+                  }
+                  setFrameEdit(null)
                   setCrop({
                     id: selected.id,
                     x: selected.cropX ?? 0,
@@ -728,11 +707,19 @@ export function StudioEditor({
                   })
                 }}
                 onApplyCrop={() => {
+                  if (frameEdit) {
+                    patchElement(frameEdit.id, { imageOffsetX: frameEdit.offsetX, imageOffsetY: frameEdit.offsetY, imageScale: frameEdit.scale })
+                    setFrameEdit(null)
+                    return
+                  }
                   if (!crop) return
                   patchElement(crop.id, { cropX: crop.x, cropY: crop.y, cropWidth: crop.w, cropHeight: crop.h })
                   setCrop(null)
                 }}
-                onCancelCrop={() => setCrop(null)}
+                onCancelCrop={() => {
+                  setCrop(null)
+                  setFrameEdit(null)
+                }}
                 onReplaceImage={() => {
                   if (!selected) return
                   replaceId.current = selected.id
@@ -748,18 +735,20 @@ export function StudioEditor({
             <Trash2 className="size-[18px]" />
           </StudioIconButton>
         </div>
+        </div>
       </header>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <StudioTools
           background={page.background}
           backgroundImage={page.backgroundImage}
           uploading={isUploading}
           uploadError={uploadError}
+          pageWidth={page.width}
+          pageHeight={page.height}
           canEditSelection={Boolean(selected)}
           onDuplicate={duplicateSelection}
           onDelete={deleteSelection}
-          uploads={doc.pages.flatMap((item) => item.elements.filter((element) => element.type === "image").map((element) => ({ src: element.src })))}
           onBackground={(color) => apply(updatePage(doc, page.id, { background: color, gradientFrom: undefined, gradientTo: undefined }))}
           onGradient={(from, to) => apply(updatePage(doc, page.id, { gradientFrom: from, gradientTo: to }))}
           onBackgroundFit={(fit) => apply(updatePage(doc, page.id, { backgroundFit: fit }))}
@@ -778,6 +767,14 @@ export function StudioEditor({
           }}
           onUpload={() => fileRef.current?.click()}
           onAdd={(element) => apply(addElement(doc, page.id, element), element.id)}
+          onAddMany={(elements) => {
+            let next = doc
+            elements.forEach((element) => {
+              next = addElement(next, page.id, element)
+            })
+            apply(next)
+            setSelectedIds(elements.map((element) => element.id))
+          }}
           onInsertTemplate={(template: StudioTemplate) => {
             const nextPage = createPage(doc.pages.length + 1, {
               name: template.name,
@@ -803,6 +800,29 @@ export function StudioEditor({
             setSelectedIds([])
           }}
         />
+        {positionOpen ? (
+          <StudioPositionPanel
+            page={page}
+            element={selected}
+            selectedIds={selectedIds}
+            onClose={() => setPositionOpen(false)}
+            onElementChange={(patch) => {
+              if (!selected) return
+              patchElement(selected.id, patch)
+            }}
+            onReorder={(direction) => {
+              if (!selected) return
+              apply(reorderElement(doc, page.id, selected.id, direction))
+            }}
+            onAlignPage={(edge) => {
+              if (!selected || selected.locked) return
+              patchElement(selected.id, alignElement(selected, page, edge))
+            }}
+            onSelectIds={setSelectedIds}
+            onLayerPatch={patchElement}
+            onReorderLayer={(id, index) => apply(reorderLayer(doc, page.id, id, index))}
+          />
+        ) : null}
         <input
           ref={fileRef}
           type="file"
@@ -815,7 +835,7 @@ export function StudioEditor({
           }}
         />
 
-        <div className="relative flex min-w-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <StudioCanvas
             page={page}
             zoom={zoom}
@@ -832,45 +852,141 @@ export function StudioEditor({
             onGuides={(guides) => apply(updatePage(doc, page.id, { guides }))}
             crop={crop}
             onCrop={setCrop}
+            frameEdit={frameEdit}
+            onFrameEdit={setFrameEdit}
+            onStartFrameEdit={(id) => {
+              const target = page.elements.find((element) => element.id === id)
+              if (!target || !isPhotoFrame(target) || !target.src) return
+              setSelectedIds([id])
+              setCrop(null)
+              setFrameEdit({
+                id,
+                offsetX: target.imageOffsetX ?? 0,
+                offsetY: target.imageOffsetY ?? 0,
+                scale: target.imageScale ?? 1,
+              })
+            }}
+            onDropImage={(src, point, frameId) => {
+              if (!src.startsWith("https://") && !src.startsWith("data:image/")) return
+              if (frameId) {
+                const frame = page.elements.find((element) => element.id === frameId)
+                if (frame && isPhotoFrame(frame)) {
+                  patchElement(frameId, placeImageInFrame(frame, src))
+                  setSelectedIds([frameId])
+                }
+                return
+              }
+              void (async () => {
+                const size = await new Promise<{ width: number; height: number }>((resolve) => {
+                  const image = new window.Image()
+                  image.onload = () => resolve({ width: image.naturalWidth || 280, height: image.naturalHeight || 180 })
+                  image.onerror = () => resolve({ width: 280, height: 180 })
+                  image.src = src
+                })
+                const placed = fitImageOnPage(size.width, size.height, page.width, page.height)
+                const element = createImageElement(src, {
+                  ...placed,
+                  x: Math.max(0, Math.min(page.width - placed.width, point.x - placed.width / 2)),
+                  y: Math.max(0, Math.min(page.height - placed.height, point.y - placed.height / 2)),
+                  lockRatio: true,
+                })
+                apply(addElement(doc, page.id, element), element.id)
+              })()
+            }}
             onContextMenu={(event) => {
               event.preventDefault()
               setMenuPoint({ x: event.clientX, y: event.clientY })
             }}
+            textToolbar={textElement ? {
+              element: textElement,
+              onChange: (patch) => patchElement(textElement.id, patch),
+              onReorder: (direction) => apply(reorderElement(doc, page.id, textElement.id, direction)),
+              onDuplicate: duplicateSelection,
+              onDelete: deleteSelection,
+              onTogglePosition: () => setPositionOpen((open) => !open),
+              positionOpen,
+              onPreviewAnimation: () => setAnimationPreview((value) => value + 1),
+              animationPreview,
+            } : null}
+            objectToolbar={selected && selected.type !== "text" && selectedIds.length === 1 ? {
+              element: selected,
+              onChange: (patch) => patchElement(selected.id, patch),
+              onDuplicate: duplicateSelection,
+              onDelete: deleteSelection,
+              onTogglePosition: () => setPositionOpen((open) => !open),
+              positionOpen,
+              onStartCrop: selected.type === "image" ? () => {
+                if (isPhotoFrame(selected) && selected.src) {
+                  setCrop(null)
+                  setFrameEdit({
+                    id: selected.id,
+                    offsetX: selected.imageOffsetX ?? 0,
+                    offsetY: selected.imageOffsetY ?? 0,
+                    scale: selected.imageScale ?? 1,
+                  })
+                  return
+                }
+                setFrameEdit(null)
+                setCrop({
+                  id: selected.id,
+                  x: selected.cropX ?? 0,
+                  y: selected.cropY ?? 0,
+                  w: selected.cropWidth ?? 1,
+                  h: selected.cropHeight ?? 1,
+                })
+              } : undefined,
+              onReplaceImage: selected.type === "image" ? () => {
+                replaceId.current = selected.id
+                fileRef.current?.click()
+              } : undefined,
+            } : null}
           />
-          <div className="pointer-events-none absolute bottom-4 left-1/2 z-30 -translate-x-1/2">
-          <StudioPages
-            pages={pageThumbs}
-            activeId={page.id}
-            onSelect={(id) => {
-              setPageId(id)
-              setSelectedId(null)
-            }}
-            onAdd={() => {
-              const result = addPage(doc)
-              apply(result.doc)
-              setPageId(result.pageId)
-              setSelectedId(null)
-            }}
-            onDuplicate={() => {
-              const result = duplicatePage(doc, page.id)
-              apply(result.doc)
-              setPageId(result.pageId)
-              setSelectedId(null)
-            }}
-            onMove={(direction) => apply(movePage(doc, page.id, direction))}
-            onDelete={() => {
-              if (doc.pages.length <= 1) {
-                toast.message("A newsletter needs at least one page")
-                return
-              }
-              const confirmed = window.confirm(`Delete “${page.name}”?`)
-              if (!confirmed) return
-              const next = removePage(doc, page.id)
-              apply(next)
-              setPageId(next.pages[0].id)
-              setSelectedId(null)
-            }}
-          />
+          <div className="flex h-12 shrink-0 items-center gap-3 border-t bg-background px-3">
+            <div className="flex shrink-0 items-center gap-1.5">
+              <StudioIconButton label="Zoom out" onClick={() => setZoom((value) => Math.max(0.25, Number((value - 0.1).toFixed(2))))}>
+                <ZoomOut className="size-[18px]" />
+              </StudioIconButton>
+              <span className="w-10 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
+              <StudioIconButton label="Zoom in" onClick={() => setZoom((value) => Math.min(2, Number((value + 0.1).toFixed(2))))}>
+                <ZoomIn className="size-[18px]" />
+              </StudioIconButton>
+              <StudioIconButton label="Fit page" onClick={() => setZoom(Math.min(1.5, Math.max(0.25, 720 / page.width)))}>
+                <Maximize className="size-[18px]" />
+              </StudioIconButton>
+            </div>
+            <StudioPages
+              pages={pageThumbs}
+              activeId={page.id}
+              onSelect={(id) => {
+                setPageId(id)
+                setSelectedId(null)
+              }}
+              onAdd={() => {
+                const result = addPage(doc)
+                apply(result.doc)
+                setPageId(result.pageId)
+                setSelectedId(null)
+              }}
+              onDuplicate={() => {
+                const result = duplicatePage(doc, page.id)
+                apply(result.doc)
+                setPageId(result.pageId)
+                setSelectedId(null)
+              }}
+              onMove={(direction) => apply(movePage(doc, page.id, direction))}
+              onDelete={() => {
+                if (doc.pages.length <= 1) {
+                  toast.message("A newsletter needs at least one page")
+                  return
+                }
+                const confirmed = window.confirm(`Delete “${page.name}”?`)
+                if (!confirmed) return
+                const next = removePage(doc, page.id)
+                apply(next)
+                setPageId(next.pages[0].id)
+                setSelectedId(null)
+              }}
+            />
           </div>
         </div>
       </div>
@@ -1019,7 +1135,7 @@ export function StudioEditor({
               <DialogHeader>
                 <DialogTitle>Element timing</DialogTitle>
               </DialogHeader>
-              <div className="max-h-80 space-y-2 overflow-y-auto">
+              <div className="editor-scrollbar-hidden max-h-80 space-y-2 overflow-y-auto">
                 {page.elements.length === 0 ? <p className="text-sm text-muted-foreground">This page has no elements yet.</p> : null}
                 {page.elements.map((element, index) => (
                   <label key={element.id} className="flex items-center justify-between gap-3 text-sm">

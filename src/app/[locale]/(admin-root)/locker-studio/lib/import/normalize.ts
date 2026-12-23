@@ -3,12 +3,16 @@ import {
   PAGE_WIDTH,
   STUDIO_SCHEMA_VERSION,
   createId,
+  type ElementAnimation,
   type FontStyle,
+  type ImageElement,
+  type ListStyle,
   type ShapeElement,
   type StudioDocument,
   type StudioElement,
   type StudioPage,
   type TextAlign,
+  type TextCase,
 } from "../document"
 
 const PLACEHOLDER_PNG =
@@ -108,6 +112,11 @@ function normalizeElement(raw: unknown, index: number): StudioElement | null {
     hidden: typeof raw.hidden === "boolean" ? raw.hidden : undefined,
     groupId: typeof raw.groupId === "string" ? raw.groupId.slice(0, 80) : undefined,
     lockRatio: typeof raw.lockRatio === "boolean" ? raw.lockRatio : undefined,
+    animation: (
+      raw.animation === "none" || raw.animation === "fade" || raw.animation === "rise" || raw.animation === "pop"
+        ? raw.animation
+        : undefined
+    ) as ElementAnimation | undefined,
   }
 
   if (type === "text") {
@@ -135,14 +144,31 @@ function normalizeElement(raw: unknown, index: number): StudioElement | null {
       shadowBlur: typeof raw.shadowBlur === "number" ? raw.shadowBlur : undefined,
       shadowOffsetX: typeof raw.shadowOffsetX === "number" ? raw.shadowOffsetX : undefined,
       shadowOffsetY: typeof raw.shadowOffsetY === "number" ? raw.shadowOffsetY : undefined,
+      textCase: (
+        raw.textCase === "none" || raw.textCase === "uppercase" || raw.textCase === "lowercase" || raw.textCase === "title"
+          ? raw.textCase
+          : undefined
+      ) as TextCase | undefined,
+      listStyle: (
+        raw.listStyle === "none" || raw.listStyle === "bullet" || raw.listStyle === "numbered" || raw.listStyle === "dash"
+          ? raw.listStyle
+          : undefined
+      ) as ListStyle | undefined,
     }
   }
 
   if (type === "image") {
+    const isFrame = raw.isFrame === true
+    const frame = (
+      raw.frame === "rect" || raw.frame === "rounded" || raw.frame === "circle" || raw.frame === "ellipse"
+      || raw.frame === "triangle" || raw.frame === "star" || raw.frame === "hexagon"
+        ? raw.frame
+        : undefined
+    ) as ImageElement["frame"]
     return {
       ...base,
       type: "image",
-      src: normalizeImageSrc(raw.src),
+      src: isFrame && (typeof raw.src !== "string" || raw.src.trim() === "") ? "" : normalizeImageSrc(raw.src),
       fit: raw.fit === "fill" || raw.fit === "contain" || raw.fit === "cover" ? raw.fit : "cover",
       flipX: typeof raw.flipX === "boolean" ? raw.flipX : undefined,
       flipY: typeof raw.flipY === "boolean" ? raw.flipY : undefined,
@@ -154,8 +180,11 @@ function normalizeElement(raw: unknown, index: number): StudioElement | null {
       brightness: typeof raw.brightness === "number" ? raw.brightness : undefined,
       contrast: typeof raw.contrast === "number" ? raw.contrast : undefined,
       saturation: typeof raw.saturation === "number" ? raw.saturation : undefined,
-      frame:
-        raw.frame === "rect" || raw.frame === "rounded" || raw.frame === "circle" ? raw.frame : undefined,
+      frame,
+      isFrame: isFrame || undefined,
+      imageOffsetX: typeof raw.imageOffsetX === "number" ? raw.imageOffsetX : undefined,
+      imageOffsetY: typeof raw.imageOffsetY === "number" ? raw.imageOffsetY : undefined,
+      imageScale: typeof raw.imageScale === "number" ? raw.imageScale : undefined,
     }
   }
 

@@ -42,7 +42,7 @@ export function StudioHistory({
         <DialogHeader>
           <DialogTitle>Version history</DialogTitle>
         </DialogHeader>
-        <ul className="max-h-80 space-y-2 overflow-y-auto text-sm">
+        <ul className="editor-scrollbar-hidden max-h-80 space-y-2 overflow-y-auto text-sm">
           {isFetching ? <li className="text-muted-foreground">Loading…</li> : null}
           {(data?.data ?? []).map((version) => (
             <li key={version.id} className="flex items-center justify-between gap-2">

@@ -1,4 +1,4 @@
-import assert from "node:assert/strict"
+import { describe, expect, it } from "vitest"
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -58,66 +58,75 @@ const sample = {
   ],
 }
 
-const native = importNativeStudioDocument(sample, "Imported")
-assert.equal(isImportError(native), false)
-if (!isImportError(native)) {
-  assert.equal(native.document.name, "Imported")
-  assert.notEqual(native.document.id, sample.id)
-  assert.equal(native.summary.textCount, 1)
-  assert.equal(native.summary.shapeCount, 1)
-}
+describe("studio import", () => {
+  it("imports a native document and regenerates ids", () => {
+    const native = importNativeStudioDocument(sample, "Imported")
+    expect(isImportError(native)).toBe(false)
+    if (!isImportError(native)) {
+      expect(native.document.name).toBe("Imported")
+      expect(native.document.id).not.toBe(sample.id)
+      expect(native.summary.textCount).toBe(1)
+      expect(native.summary.shapeCount).toBe(1)
+    }
+  })
 
-const fabric = importNativeStudioDocument({ version: "5.3.0", objects: [{ type: "rect" }] })
-assert.equal(isImportError(fabric), true)
-if (isImportError(fabric)) {
-  assert.match(fabric.message, /Fabric/i)
-}
+  it("rejects Fabric payloads", () => {
+    const fabric = importNativeStudioDocument({ version: "5.3.0", objects: [{ type: "rect" }] })
+    expect(isImportError(fabric)).toBe(true)
+    if (isImportError(fabric)) {
+      expect(fabric.message).toMatch(/Fabric/i)
+    }
+  })
 
-const claudeRelaxed = importNativeStudioDocument({
-  name: "Relaxed Claude draft",
-  pages: [
-    {
-      width: 794,
-      height: 1123,
-      background: "#fff",
-      elements: [
-        { type: "text", text: "Hello", x: 10, y: 10, width: 200, height: 40, fontSize: 24 },
-        { type: "shape", shape: "circle", x: 40, y: 80, width: 80, height: 80, fill: "#f59e0b" },
-        { type: "image", src: "placeholder", x: 140, y: 80, width: 120, height: 90 },
+  it("imports a relaxed Claude-style draft", () => {
+    const claudeRelaxed = importNativeStudioDocument({
+      name: "Relaxed Claude draft",
+      pages: [
+        {
+          width: 794,
+          height: 1123,
+          background: "#fff",
+          elements: [
+            { type: "text", text: "Hello", x: 10, y: 10, width: 200, height: 40, fontSize: 24 },
+            { type: "shape", shape: "circle", x: 40, y: 80, width: 80, height: 80, fill: "#f59e0b" },
+            { type: "image", src: "placeholder", x: 140, y: 80, width: 120, height: 90 },
+          ],
+        },
       ],
-    },
-  ],
+    })
+    expect(isImportError(claudeRelaxed)).toBe(false)
+    if (!isImportError(claudeRelaxed)) {
+      expect(claudeRelaxed.summary.textCount).toBe(1)
+      expect(claudeRelaxed.summary.shapeCount).toBe(1)
+      expect(claudeRelaxed.summary.imageCount).toBe(1)
+      const shape = claudeRelaxed.document.pages[0].elements.find((el) => el.type === "shape")
+      expect(shape && shape.type === "shape" ? shape.shape : null).toBe("ellipse")
+    }
+  })
+
+  it("imports the newsletter fixture with grouped elements", () => {
+    const here = dirname(fileURLToPath(import.meta.url))
+    const newsletter = JSON.parse(
+      readFileSync(join(here, "fixtures", "claude-newsletter-template.json"), "utf8"),
+    ) as unknown
+    const importedNewsletter = importNativeStudioDocument(newsletter)
+    expect(isImportError(importedNewsletter)).toBe(false)
+    if (!isImportError(importedNewsletter)) {
+      expect(importedNewsletter.summary.pageCount).toBeGreaterThanOrEqual(2)
+      expect(importedNewsletter.summary.textCount).toBeGreaterThanOrEqual(2)
+      expect(importedNewsletter.summary.imageCount).toBeGreaterThanOrEqual(2)
+      expect(importedNewsletter.summary.shapeCount).toBeGreaterThanOrEqual(3)
+      const groups = importedNewsletter.document.pages[0].elements.filter((el) => el.groupId)
+      expect(groups.length).toBeGreaterThanOrEqual(2)
+      expect(new Set(groups.map((el) => el.groupId)).size).toBe(1)
+    }
+  })
+
+  it("sanitizes SVG markup", () => {
+    expect(
+      sanitizeSvgMarkup('<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>')?.includes("<svg"),
+    ).toBe(true)
+    expect(sanitizeSvgMarkup("<svg><script>alert(1)</script></svg>")).toBeNull()
+    expect(createId()).toBeTruthy()
+  })
 })
-assert.equal(isImportError(claudeRelaxed), false)
-if (!isImportError(claudeRelaxed)) {
-  assert.equal(claudeRelaxed.summary.textCount, 1)
-  assert.equal(claudeRelaxed.summary.shapeCount, 1)
-  assert.equal(claudeRelaxed.summary.imageCount, 1)
-  const shape = claudeRelaxed.document.pages[0].elements.find((el) => el.type === "shape")
-  assert.equal(shape && shape.type === "shape" ? shape.shape : null, "ellipse")
-}
-
-const here = dirname(fileURLToPath(import.meta.url))
-const newsletter = JSON.parse(
-  readFileSync(join(here, "fixtures", "claude-newsletter-template.json"), "utf8"),
-) as unknown
-const importedNewsletter = importNativeStudioDocument(newsletter)
-assert.equal(isImportError(importedNewsletter), false)
-if (!isImportError(importedNewsletter)) {
-  assert.ok(importedNewsletter.summary.pageCount >= 2)
-  assert.ok(importedNewsletter.summary.textCount >= 2)
-  assert.ok(importedNewsletter.summary.imageCount >= 2)
-  assert.ok(importedNewsletter.summary.shapeCount >= 3)
-  const groups = importedNewsletter.document.pages[0].elements.filter((el) => el.groupId)
-  assert.ok(groups.length >= 2)
-  assert.equal(new Set(groups.map((el) => el.groupId)).size, 1)
-}
-
-assert.equal(
-  sanitizeSvgMarkup('<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>')?.includes("<svg"),
-  true,
-)
-assert.equal(sanitizeSvgMarkup("<svg><script>alert(1)</script></svg>"), null)
-assert.ok(createId())
-
-console.log("studio import tests passed")

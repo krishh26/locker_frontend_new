@@ -470,6 +470,7 @@ export function StudioEditor({
       const target = event.target as HTMLElement | null
       const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
       const meta = event.metaKey || event.ctrlKey
+      if (typing) return
       if (meta && event.key.toLowerCase() === "z") {
         event.preventDefault()
         setHistory((current) => (event.shiftKey ? redo(current) : undo(current)))
@@ -480,7 +481,6 @@ export function StudioEditor({
         setHistory((current) => redo(current))
         return
       }
-      if (typing) return
       if (meta && selected?.type === "text" && event.key.toLowerCase() === "b") {
         event.preventDefault()
         const italic = selected.fontStyle.includes("italic")

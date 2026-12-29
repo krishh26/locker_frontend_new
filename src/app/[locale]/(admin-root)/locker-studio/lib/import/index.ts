@@ -1,9 +1,12 @@
 import { parseNativeJsonFile } from "./native"
+import { importPptxFile, MAX_PPTX_BYTES } from "./pptx"
 import { importSvgAsImageDocument } from "./svg"
 import { MAX_IMPORT_BYTES, type StudioImportError, type StudioImportFormat, type StudioImportResult } from "./types"
 
 export type { StudioImportError, StudioImportFormat, StudioImportResult, StudioImportSummary } from "./types"
 export { MAX_IMPORT_BYTES } from "./types"
+export { MAX_PPTX_BYTES } from "./pptx"
+export { parseCanvaUrl } from "./canva-url"
 export { validateClientDocument, remintDocumentIds } from "./validate-document"
 export { normalizeToStudioDocument } from "./normalize"
 export { importNativeStudioDocument } from "./native"
@@ -15,6 +18,7 @@ export function detectImportFormat(file: File): StudioImportFormat {
   const name = file.name.toLowerCase()
   if (name.endsWith(".json")) return "locker-studio-json"
   if (name.endsWith(".svg")) return "svg"
+  if (name.endsWith(".pptx")) return "pptx"
   if (JSON_TYPES.has(file.type) && name.includes("json")) return "locker-studio-json"
   if (SVG_TYPES.has(file.type) && name.includes("svg")) return "svg"
   return "unsupported"
@@ -29,16 +33,17 @@ export async function importStudioTemplateFile(
   if (!file || file.size <= 0) {
     return { message: "Choose a template file to import." }
   }
-  if (file.size > MAX_IMPORT_BYTES) {
-    return { message: `File is too large. Maximum size is ${Math.round(MAX_IMPORT_BYTES / (1024 * 1024))} MB.` }
+  const format = detectImportFormat(file)
+  const maxBytes = format === "pptx" ? MAX_PPTX_BYTES : MAX_IMPORT_BYTES
+  if (file.size > maxBytes) {
+    return { message: `File is too large. Maximum size is ${Math.round(maxBytes / (1024 * 1024))} MB.` }
   }
 
-  const format = detectImportFormat(file)
   if (format === "unsupported") {
     return {
       message: "Unsupported file type.",
       details: [
-        "Supported: Locker Studio document (.json) and SVG (.svg as a single image).",
+        "Supported: Locker Studio document (.json), SVG (.svg as a single image), and PowerPoint (.pptx).",
         "Fabric.js JSON, PDF, and flattened PNG/JPG are not editable template imports.",
       ],
     }
@@ -46,6 +51,9 @@ export async function importStudioTemplateFile(
 
   if (format === "locker-studio-json") {
     return parseNativeJsonFile(file, options.preferredName)
+  }
+  if (format === "pptx") {
+    return importPptxFile(file, options.preferredName)
   }
 
   return importSvgAsImageDocument(file, options.preferredName)
@@ -79,7 +87,11 @@ export function generateTemplateThumbnailDataUrl(result: StudioImportResult): st
     `${result.summary.width}×${result.summary.height}`,
     `${result.summary.pageCount} page(s)`,
     `${result.summary.textCount} text · ${result.summary.imageCount} image · ${result.summary.shapeCount} shape`,
-    result.summary.format === "svg" ? "SVG imported as one image" : "Editable Locker Studio objects",
+    result.summary.format === "svg"
+      ? "SVG imported as one image"
+      : result.summary.format === "pptx"
+        ? "PPTX converted to editable objects"
+        : "Editable Locker Studio objects",
   ]
   lines.forEach((line, index) => {
     ctx.fillText(line, 40, 140 + index * 28)

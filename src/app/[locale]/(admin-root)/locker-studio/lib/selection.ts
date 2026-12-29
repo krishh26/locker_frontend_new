@@ -11,6 +11,19 @@ export function normalizeRect(x1: number, y1: number, x2: number, y2: number): P
   }
 }
 
+export function clientToPage(
+  clientX: number,
+  clientY: number,
+  stageBox: { left: number; top: number },
+  zoom: number,
+) {
+  const scale = zoom || 1
+  return {
+    x: (clientX - stageBox.left) / scale,
+    y: (clientY - stageBox.top) / scale,
+  }
+}
+
 export function rectsIntersect(a: PageRect, b: PageRect) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
 }
@@ -57,6 +70,20 @@ export function elementsInMarquee(elements: StudioElement[], marquee: PageRect) 
     if (element.hidden || element.locked) return false
     return rectsIntersect(marquee, elementBounds(element))
   })
+}
+
+export function idsMovedWithDrag(elements: StudioElement[], draggedId: string, selectedIds: string[]) {
+  const dragged = elements.find((item) => item.id === draggedId)
+  if (!dragged || dragged.locked || dragged.hidden) return []
+  return elements
+    .filter((item) => {
+      if (item.locked || item.hidden) return false
+      if (item.id === draggedId) return true
+      if (selectedIds.includes(item.id)) return true
+      if (dragged.groupId && item.groupId === dragged.groupId) return true
+      return false
+    })
+    .map((item) => item.id)
 }
 
 export function combinedBounds(elements: StudioElement[]): PageRect | null {

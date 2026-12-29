@@ -26,6 +26,7 @@ import {
   importStudioTemplateFile,
   isImportError,
   MAX_IMPORT_BYTES,
+  MAX_PPTX_BYTES,
   type StudioImportResult,
 } from "../lib/import"
 
@@ -92,7 +93,9 @@ export function UploadTemplateDialog({
     if (!importResult) return []
     const s = importResult.summary
     return [
-      `Format: ${s.format === "svg" ? "SVG (single image)" : "Locker Studio JSON"}`,
+      `Format: ${
+        s.format === "svg" ? "SVG (single image)" : s.format === "pptx" ? "PowerPoint PPTX" : "Locker Studio JSON"
+      }`,
       `Canvas: ${s.width}×${s.height}`,
       `Pages: ${s.pageCount}`,
       `Objects: ${s.textCount} text, ${s.imageCount} image, ${s.shapeCount} shape`,
@@ -208,7 +211,8 @@ export function UploadTemplateDialog({
                 <code className="text-xs">lib/import/docs/TEMPLATE_FORMAT.md</code>.
               </p>
               <p>
-                SVG imports as one image only. Fabric.js JSON, PDF and flattened PNG/JPG are rejected —
+                SVG imports as one image only. PPTX slides convert to native pages with editable text,
+                images, and supported shapes. Fabric.js JSON, PDF and flattened PNG/JPG are rejected —
                 they are not separately editable objects.
               </p>
             </div>
@@ -217,19 +221,20 @@ export function UploadTemplateDialog({
               <Input
                 id="upload-template-file"
                 type="file"
-                accept=".json,.svg,application/json,image/svg+xml"
+                accept=".json,.svg,.pptx,application/json,image/svg+xml,application/vnd.openxmlformats-officedocument.presentationml.presentation"
                 onChange={(event) => {
                   const next = event.target.files?.[0] ?? null
                   setFile(next)
                   setImportError(null)
                   setImportDetails([])
                   if (next && !name.trim()) {
-                    setName(next.name.replace(/\.(json|svg)$/i, ""))
+                    setName(next.name.replace(/\.(json|svg|pptx)$/i, ""))
                   }
                 }}
               />
               <p className="text-xs text-muted-foreground">
-                Max {Math.round(MAX_IMPORT_BYTES / (1024 * 1024))} MB.
+                JSON/SVG max {Math.round(MAX_IMPORT_BYTES / (1024 * 1024))} MB. PPTX max{" "}
+                {Math.round(MAX_PPTX_BYTES / (1024 * 1024))} MB.
               </p>
             </div>
             <div className="space-y-1.5">

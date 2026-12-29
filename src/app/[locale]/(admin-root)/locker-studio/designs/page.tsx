@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Copy, Search } from "lucide-react"
+import { Copy, Link2, Search } from "lucide-react"
 import { useRouter } from "@/i18n/navigation"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -11,6 +11,7 @@ import {
   useDuplicateStudioDesignMutation,
   useListStudioDesignsQuery,
 } from "@/store/api/studio/studioApi"
+import { ImportCanvaDialog } from "../components/import-canva-dialog"
 
 function editedLabel(value?: string) {
   if (!value) return "Saved"
@@ -30,6 +31,7 @@ export default function StudioMyDesignsPage() {
   const { data, isLoading, isError } = useListStudioDesignsQuery()
   const [duplicateDesign, { isLoading: isDuplicating }] = useDuplicateStudioDesignMutation()
   const [query, setQuery] = useState("")
+  const [canvaOpen, setCanvaOpen] = useState(false)
 
   const designs = useMemo(() => {
     const rows = data?.data ?? []
@@ -44,14 +46,21 @@ export default function StudioMyDesignsPage() {
         title="My Designs"
         subtitle="Open and continue your Locker Studio documents. Designs created from templates stay independent of later template edits."
       />
-      <div className="relative max-w-md">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search my designs"
-          className="pl-9"
-        />
+      <ImportCanvaDialog open={canvaOpen} onOpenChange={setCanvaOpen} />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative max-w-md flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search my designs"
+            className="pl-9"
+          />
+        </div>
+        <Button type="button" variant="outline" onClick={() => setCanvaOpen(true)}>
+          <Link2 className="size-4" />
+          Import from Canva
+        </Button>
       </div>
       {isLoading ? <p className="text-sm text-muted-foreground">Loading designs…</p> : null}
       {isError ? <p className="text-sm text-destructive">Could not load designs.</p> : null}

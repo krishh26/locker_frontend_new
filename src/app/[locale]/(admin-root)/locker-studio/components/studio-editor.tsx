@@ -58,6 +58,7 @@ import {
   type StudioDocument,
   type StudioElement,
   type StudioPage,
+  type TextElement,
 } from "../lib/document"
 import { commit, createHistory, redo, undo, type HistoryState } from "../lib/history"
 import { StudioCanvas } from "./studio-canvas"
@@ -65,11 +66,14 @@ import { StudioPageMenu } from "./studio-page-menu"
 import { StudioPages } from "./studio-pages"
 import { StudioProperties } from "./studio-properties"
 import { StudioHistory } from "./studio-history"
-import { StudioTools } from "./studio-tools"
+import { StudioTools, type StudioPanel } from "./studio-tools"
+import { StudioPageToolbar } from "./studio-page-toolbar"
+import { parseBackgroundHex, rememberBackgroundColor, withDefaultPageBackgrounds } from "../lib/background"
 import { StudioIconButton } from "./studio-icon-button"
 import { type StudioTemplate } from "../lib/templates"
 import { StudioPositionPanel } from "./studio-position-panel"
-import { GOOGLE_FONTS_STYLESHEET } from "../lib/fonts"
+import { loadStudioFont, preloadDocumentFonts } from "../lib/font-loader"
+import { fittedTextElement, fittedTextPatch } from "../lib/text-metrics"
 import { readStudioPreferences } from "../lib/preferences"
 import { nextSaveAfterFailure } from "../lib/save-queue"
 import {
@@ -94,7 +98,7 @@ export function StudioEditor({
   initialDocument: StudioDocument
   initialRevision: number
 }) {
-  const [history, setHistory] = useState<HistoryState>(() => createHistory(initialDocument))
+  const [history, setHistory] = useState<HistoryState>(() => createHistory(withDefaultPageBackgrounds(initialDocument)))
   const [pageId, setPageId] = useState(() => history.present.pages[0].id)
   const [snap, setSnap] = useState(() => readStudioPreferences().snap)
   const [grid, setGrid] = useState(() => readStudioPreferences().grid)
@@ -103,6 +107,11 @@ export function StudioEditor({
   const [showGuides, setShowGuides] = useState(() => readStudioPreferences().showGuides)
   const [showMargins, setShowMargins] = useState(() => readStudioPreferences().showMargins)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [pageSelected, setPageSelected] = useState(false)
+  const [panelRequest, setPanelRequest] = useState<StudioPanel>(null)
+  const [panelNonce, setPanelNonce] = useState(0)
+  const backgroundGesture = useRef<StudioDocument | null>(null)
+  const pageIdRef = useRef(pageId)
   const [zoom, setZoom] = useState(() => readStudioPreferences().defaultZoom)
   const [saveState, setSaveState] = useState<SaveState>("saved")
   const [revision, setRevision] = useState(initialRevision)
@@ -142,9 +151,63 @@ export function StudioEditor({
   const doc = history.present
 
   const page = doc.pages.find((item) => item.id === pageId) ?? doc.pages[0]
+  pageIdRef.current = page.id
   const selectedId = selectedIds.length === 1 ? selectedIds[0] : null
   const selected = selectedId ? page.elements.find((element) => element.id === selectedId) ?? null : null
-  const setSelectedId = (id: string | null) => setSelectedIds(id ? [id] : [])
+  const setSelectedId = (id: string | null) => {
+    setSelectedIds(id ? [id] : [])
+    setPageSelected(false)
+  }
+  const selectObjects = (ids: string[]) => {
+    setSelectedIds(ids)
+    setPageSelected(false)
+    if (ids.length > 0) {
+      setPanelRequest(null)
+      setPanelNonce((value) => value + 1)
+    }
+  }
+  const selectPage = () => {
+    setSelectedIds([])
+    setPageSelected(true)
+    setPanelRequest("background")
+    setPanelNonce((value) => value + 1)
+  }
+  const clearSelection = () => {
+    setSelectedIds([])
+    setPageSelected(false)
+  }
+  const paintBackground = (color: string) => {
+    const parsed = parseBackgroundHex(color)
+    if (!parsed) return
+    rememberBackgroundColor(parsed)
+    apply(updatePage(doc, page.id, { background: parsed, gradientFrom: undefined, gradientTo: undefined, backgroundImage: undefined }))
+  }
+  const previewPagePatch = (patch: Partial<StudioPage>) => {
+    setHistory((current) => {
+      if (!backgroundGesture.current) backgroundGesture.current = current.present
+      return {
+        ...current,
+        present: updatePage(current.present, pageIdRef.current, patch),
+      }
+    })
+  }
+  const commitBackgroundGesture = () => {
+    const base = backgroundGesture.current
+    backgroundGesture.current = null
+    if (!base) return
+    setHistory((current) => (current.present === base ? current : commit({ ...current, present: base }, current.present)))
+  }
+  const previewBackground = (color: string) => {
+    const parsed = parseBackgroundHex(color)
+    if (!parsed) return
+    previewPagePatch({ background: parsed, gradientFrom: undefined, gradientTo: undefined, backgroundImage: undefined })
+  }
+  const previewGradient = (from: string, to: string) => {
+    const start = parseBackgroundHex(from)
+    const end = parseBackgroundHex(to)
+    if (!start || !end) return
+    previewPagePatch({ gradientFrom: start, gradientTo: end, backgroundImage: undefined })
+  }
 
   useEffect(() => {
     if (!doc.pages.some((item) => item.id === pageId)) {
@@ -153,23 +216,30 @@ export function StudioEditor({
   }, [doc.pages, pageId])
 
   useEffect(() => {
-    const link = document.createElement("link")
-    link.rel = "stylesheet"
-    link.href = GOOGLE_FONTS_STYLESHEET
-    document.head.appendChild(link)
-    return () => link.remove()
-  }, [])
+    void preloadDocumentFonts(doc)
+  }, [doc])
 
+  const settleHistory = (current: HistoryState): HistoryState => {
+    const base = backgroundGesture.current
+    backgroundGesture.current = null
+    if (!base || current.present === base) return current
+    return commit({ ...current, present: base }, current.present)
+  }
   const apply = useCallback((next: StudioDocument, nextSelection?: string | null) => {
-    setHistory((current) => commit(current, next))
-    if (nextSelection !== undefined) setSelectedIds(nextSelection ? [nextSelection] : [])
+    setHistory((current) => commit(settleHistory(current), next))
+    if (nextSelection !== undefined) {
+      setSelectedIds(nextSelection ? [nextSelection] : [])
+      setPageSelected(false)
+    }
   }, [])
 
   const patchElement = useCallback(
     (id: string, patch: Partial<StudioElement>) => {
-      apply(updateElement(doc, page.id, id, patch))
+      const current = page.elements.find((element) => element.id === id)
+      const nextPatch = current?.type === "text" ? fittedTextPatch(current, patch as Partial<TextElement>) : patch
+      apply(updateElement(doc, page.id, id, nextPatch))
     },
-    [apply, doc, page.id],
+    [apply, doc, page.elements, page.id],
   )
 
   const onImageFiles = async (list: FileList | null) => {
@@ -187,6 +257,7 @@ export function StudioEditor({
       try {
         const uploaded = await uploadImage(files[0]).unwrap()
         apply(updatePage(doc, page.id, { backgroundImage: uploaded.data.url, backgroundFit: "cover" }))
+        selectPage()
       } catch {
         setUploadError("Could not upload the background")
         toast.error("Could not upload the background")
@@ -384,7 +455,7 @@ export function StudioEditor({
     if (selectedIds.length === 0) return
     const result = duplicateElements(doc, page.id, selectedIds)
     apply(result.doc)
-    setSelectedIds(result.newIds)
+    selectObjects(result.newIds)
   }, [apply, doc, page.id, selectedIds])
 
   const deleteSelection = useCallback(() => {
@@ -416,7 +487,7 @@ export function StudioEditor({
         next = addElement(next, page.id, copy)
       })
       apply(next, ids[0] ?? null)
-      setSelectedIds(ids)
+      selectObjects(ids)
       return
     }
     if (pageStyle.current) {
@@ -431,14 +502,14 @@ export function StudioEditor({
     const result = duplicatePage(doc, page.id)
     apply(result.doc)
     setPageId(result.pageId)
-    setSelectedIds([])
+    clearSelection()
   }, [apply, doc, page.id])
 
   const addCurrentPage = useCallback(() => {
     const result = addPage(doc)
     apply(result.doc)
     setPageId(result.pageId)
-    setSelectedIds([])
+    clearSelection()
   }, [apply, doc])
 
   const addComment = useCallback(() => {
@@ -473,25 +544,25 @@ export function StudioEditor({
       if (typing) return
       if (meta && event.key.toLowerCase() === "z") {
         event.preventDefault()
-        setHistory((current) => (event.shiftKey ? redo(current) : undo(current)))
+        setHistory((current) => (event.shiftKey ? redo(settleHistory(current)) : undo(settleHistory(current))))
         return
       }
       if (meta && event.key.toLowerCase() === "y") {
         event.preventDefault()
-        setHistory((current) => redo(current))
+        setHistory((current) => redo(settleHistory(current)))
         return
       }
       if (meta && selected?.type === "text" && event.key.toLowerCase() === "b") {
         event.preventDefault()
         const italic = selected.fontStyle.includes("italic")
         const bold = selected.fontStyle.includes("bold")
-        patchElement(selected.id, { fontStyle: bold ? (italic ? "italic" : "normal") : italic ? "bold italic" : "bold" })
+        patchSelectedText({ fontStyle: bold ? (italic ? "italic" : "normal") : italic ? "bold italic" : "bold" })
       }
       if (meta && selected?.type === "text" && event.key.toLowerCase() === "i") {
         event.preventDefault()
         const bold = selected.fontStyle.includes("bold")
         const italic = selected.fontStyle.includes("italic")
-        patchElement(selected.id, { fontStyle: italic ? (bold ? "bold" : "normal") : bold ? "bold italic" : "italic" })
+        patchSelectedText({ fontStyle: italic ? (bold ? "bold" : "normal") : bold ? "bold italic" : "italic" })
       }
       if (meta && selected?.type === "text" && event.key.toLowerCase() === "u") {
         event.preventDefault()
@@ -515,7 +586,7 @@ export function StudioEditor({
       }
       if (meta && event.key.toLowerCase() === "a") {
         event.preventDefault()
-        setSelectedIds(page.elements.filter((element) => !element.hidden).map((element) => element.id))
+        selectObjects(page.elements.filter((element) => !element.hidden).map((element) => element.id))
       }
       if (event.key === "Escape") {
         if (document.querySelector("[data-slot='popover-content'][data-state='open'], [data-slot='dropdown-menu-content'][data-state='open']")) return
@@ -543,7 +614,28 @@ export function StudioEditor({
   }, [addComment, addCurrentPage, apply, copySelection, deleteSelection, doc, duplicateCurrentPage, duplicateSelection, page, pasteClipboard, patchElement, selected, selectedId, selectedIds])
 
   const pageThumbs = useMemo(() => doc.pages, [doc.pages])
-  const textElement = selected?.type === "text" ? selected : null
+  const selectedTextIds = selectedIds.filter((id) => page.elements.some((element) => element.id === id && element.type === "text"))
+  const textElement = selectedTextIds.length > 0 && selectedTextIds.length === selectedIds.length
+    ? page.elements.find((element) => element.id === selectedTextIds[0] && element.type === "text") ?? null
+    : selected?.type === "text" ? selected : null
+  const textToolbarElement = textElement && textElement.type === "text" ? textElement : null
+  const patchSelectedText = (patch: Partial<StudioElement>) => {
+    const ids = selectedTextIds.length > 0 ? selectedTextIds : textToolbarElement ? [textToolbarElement.id] : []
+    if (ids.length === 0) return
+    void (async () => {
+      if ("fontFamily" in patch || "fontStyle" in patch) {
+        const family = "fontFamily" in patch && typeof patch.fontFamily === "string" ? patch.fontFamily : textToolbarElement?.fontFamily ?? "Arial"
+        const style = ("fontStyle" in patch && typeof patch.fontStyle === "string" ? patch.fontStyle : textToolbarElement?.fontStyle ?? "normal") as "normal" | "bold" | "italic" | "bold italic"
+        const loaded = await loadStudioFont(family, style)
+        if (!loaded && "fontFamily" in patch) return
+      }
+      let next = doc
+      ids.forEach((id) => {
+        next = updateElement(next, page.id, id, patch)
+      })
+      apply(next)
+    })()
+  }
   const toolbarGroup = "flex shrink-0 items-center gap-2"
   const toolbarSeparator = "mx-2 hidden h-6 sm:block"
 
@@ -558,8 +650,8 @@ export function StudioEditor({
   }, [doc.pages, playIndex, playing, timing])
 
   return (
-    <div className="@container/studio -my-4 flex h-[calc(100dvh-var(--header-height))] min-h-0 w-full min-w-0 max-w-full flex-col overflow-hidden bg-background md:-my-6">
-      <header className="flex w-full min-w-0 max-w-full shrink-0 flex-col border-b bg-background">
+    <div className="@container/studio -my-4 flex h-[calc(100dvh-var(--header-height))] min-h-0 w-full min-w-0 max-w-full flex-col overflow-hidden bg-[#f3f4f6] md:-my-6">
+      <header className="flex w-full min-w-0 max-w-full shrink-0 flex-col border-b border-black/5 bg-white">
         <div className="flex h-12 w-full min-w-0 shrink-0 flex-nowrap items-center gap-2 overflow-x-auto px-3 sm:gap-0 md:px-4">
         <div className="flex min-w-0 items-center gap-2">
         <Button variant="ghost" size="sm" asChild className="shrink-0">
@@ -578,10 +670,10 @@ export function StudioEditor({
         </div>
         <Separator orientation="vertical" className={toolbarSeparator} />
         <div className={toolbarGroup}>
-        <StudioIconButton label="Undo" disabled={history.past.length === 0} onClick={() => setHistory((current) => undo(current))}>
+        <StudioIconButton label="Undo" disabled={history.past.length === 0} onClick={() => setHistory((current) => undo(settleHistory(current)))}>
           <Undo2 className="size-[18px]" />
         </StudioIconButton>
-        <StudioIconButton label="Redo" disabled={history.future.length === 0} onClick={() => setHistory((current) => redo(current))}>
+        <StudioIconButton label="Redo" disabled={history.future.length === 0} onClick={() => setHistory((current) => redo(settleHistory(current)))}>
           <Redo2 className="size-[18px]" />
         </StudioIconButton>
         </div>
@@ -658,6 +750,10 @@ export function StudioEditor({
                 onPageChange={(patch) => apply(updatePage(doc, page.id, patch))}
                 onElementChange={(patch) => {
                   if (!selected) return
+                  if (selected.type === "text") {
+                    patchSelectedText(patch)
+                    return
+                  }
                   patchElement(selected.id, patch)
                 }}
                 onReorder={(direction) => {
@@ -666,7 +762,7 @@ export function StudioEditor({
                 }}
                 onLayerPatch={patchElement}
                 selectedIds={selectedIds}
-                onSelectIds={setSelectedIds}
+                onSelectIds={selectObjects}
                 onAlign={(edge) => apply(alignSelection(doc, page.id, selectedIds, edge))}
                 onDistribute={(axis) => apply(distributeElements(doc, page.id, selectedIds, axis))}
                 onGroup={() => apply(groupElements(doc, page.id, selectedIds))}
@@ -740,8 +836,14 @@ export function StudioEditor({
 
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <StudioTools
+          pages={doc.pages}
           background={page.background}
           backgroundImage={page.backgroundImage}
+          backgroundFit={page.backgroundFit}
+          backgroundGradientFrom={page.gradientFrom}
+          backgroundGradientTo={page.gradientTo}
+          requestedPanel={panelRequest}
+          requestedPanelNonce={panelNonce}
           uploading={isUploading}
           uploadError={uploadError}
           pageWidth={page.width}
@@ -749,8 +851,16 @@ export function StudioEditor({
           canEditSelection={Boolean(selected)}
           onDuplicate={duplicateSelection}
           onDelete={deleteSelection}
-          onBackground={(color) => apply(updatePage(doc, page.id, { background: color, gradientFrom: undefined, gradientTo: undefined }))}
-          onGradient={(from, to) => apply(updatePage(doc, page.id, { gradientFrom: from, gradientTo: to }))}
+          onBackground={paintBackground}
+          onBackgroundPreview={previewBackground}
+          onBackgroundCommit={commitBackgroundGesture}
+          onPickBackgroundAsset={(url) => {
+            apply(updatePage(doc, page.id, { backgroundImage: url, backgroundFit: "cover" }))
+            selectPage()
+          }}
+          onGradient={(from, to) => apply(updatePage(doc, page.id, { gradientFrom: from, gradientTo: to, backgroundImage: undefined }))}
+          onGradientPreview={previewGradient}
+          onGradientCommit={commitBackgroundGesture}
           onBackgroundFit={(fit) => apply(updatePage(doc, page.id, { backgroundFit: fit }))}
           onPattern={(pattern) => apply(updatePage(doc, page.id, { backgroundPattern: pattern }))}
           onResetBackground={() => apply(updatePage(doc, page.id, { background: "#ffffff", backgroundImage: undefined, backgroundPattern: undefined, gradientFrom: undefined, gradientTo: undefined }))}
@@ -766,14 +876,17 @@ export function StudioEditor({
             fileRef.current?.click()
           }}
           onUpload={() => fileRef.current?.click()}
-          onAdd={(element) => apply(addElement(doc, page.id, element), element.id)}
+          onAdd={(element) => {
+            const next = element.type === "text" ? fittedTextElement(element) : element
+            apply(addElement(doc, page.id, next), next.id)
+          }}
           onAddMany={(elements) => {
             let next = doc
             elements.forEach((element) => {
-              next = addElement(next, page.id, element)
+              next = addElement(next, page.id, element.type === "text" ? fittedTextElement(element) : element)
             })
             apply(next)
-            setSelectedIds(elements.map((element) => element.id))
+            selectObjects(elements.map((element) => element.id))
           }}
           onInsertTemplate={(template: StudioTemplate) => {
             const nextPage = createPage(doc.pages.length + 1, {
@@ -785,7 +898,7 @@ export function StudioEditor({
             })
             apply({ ...doc, pages: [...doc.pages, nextPage] })
             setPageId(nextPage.id)
-            setSelectedIds([])
+            clearSelection()
           }}
           onReplaceTemplate={(template: StudioTemplate) => {
             const confirmed = window.confirm(`Replace “${page.name}” with ${template.name}?`)
@@ -797,7 +910,7 @@ export function StudioEditor({
               background: template.background,
               elements: template.build(),
             }))
-            setSelectedIds([])
+            clearSelection()
           }}
         />
         {positionOpen ? (
@@ -818,7 +931,7 @@ export function StudioEditor({
               if (!selected || selected.locked) return
               patchElement(selected.id, alignElement(selected, page, edge))
             }}
-            onSelectIds={setSelectedIds}
+            onSelectIds={selectObjects}
             onLayerPatch={patchElement}
             onReorderLayer={(id, index) => apply(reorderLayer(doc, page.id, id, index))}
           />
@@ -835,12 +948,28 @@ export function StudioEditor({
           }}
         />
 
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#f3f4f6]">
+          {pageSelected && selectedIds.length === 0 ? (
+            <StudioPageToolbar
+              background={page.background}
+              onPaint={paintBackground}
+              onPaintPreview={previewBackground}
+              onPaintCommit={commitBackgroundGesture}
+              onReset={() => apply(updatePage(doc, page.id, { background: "#ffffff", backgroundImage: undefined, backgroundPattern: undefined, gradientFrom: undefined, gradientTo: undefined }))}
+              onOpenBackground={() => {
+                setPanelRequest("background")
+                setPanelNonce((value) => value + 1)
+              }}
+            />
+          ) : null}
           <StudioCanvas
             page={page}
             zoom={zoom}
             selectedIds={selectedIds}
-            onSelect={setSelectedIds}
+            pageSelected={pageSelected}
+            onSelect={selectObjects}
+            onSelectPage={selectPage}
+            onClearSelection={clearSelection}
             onChange={patchElement}
             onCommit={(patches) => apply(placeElements(doc, page.id, patches))}
             snap={snap}
@@ -857,7 +986,7 @@ export function StudioEditor({
             onStartFrameEdit={(id) => {
               const target = page.elements.find((element) => element.id === id)
               if (!target || !isPhotoFrame(target) || !target.src) return
-              setSelectedIds([id])
+              selectObjects([id])
               setCrop(null)
               setFrameEdit({
                 id,
@@ -872,7 +1001,7 @@ export function StudioEditor({
                 const frame = page.elements.find((element) => element.id === frameId)
                 if (frame && isPhotoFrame(frame)) {
                   patchElement(frameId, placeImageInFrame(frame, src))
-                  setSelectedIds([frameId])
+                  selectObjects([frameId])
                 }
                 return
               }
@@ -897,10 +1026,10 @@ export function StudioEditor({
               event.preventDefault()
               setMenuPoint({ x: event.clientX, y: event.clientY })
             }}
-            textToolbar={textElement ? {
-              element: textElement,
-              onChange: (patch) => patchElement(textElement.id, patch),
-              onReorder: (direction) => apply(reorderElement(doc, page.id, textElement.id, direction)),
+            textToolbar={textToolbarElement ? {
+              element: textToolbarElement,
+              onChange: (patch) => patchSelectedText(patch),
+              onReorder: (direction) => apply(reorderElement(doc, page.id, textToolbarElement.id, direction)),
               onDuplicate: duplicateSelection,
               onDelete: deleteSelection,
               onTogglePosition: () => setPositionOpen((open) => !open),
@@ -941,7 +1070,7 @@ export function StudioEditor({
               } : undefined,
             } : null}
           />
-          <div className="flex h-12 shrink-0 items-center gap-3 border-t bg-background px-3">
+          <div className="flex h-12 shrink-0 items-center gap-3 border-t border-black/5 bg-white px-3">
             <div className="flex shrink-0 items-center gap-1.5">
               <StudioIconButton label="Zoom out" onClick={() => setZoom((value) => Math.max(0.25, Number((value - 0.1).toFixed(2))))}>
                 <ZoomOut className="size-[18px]" />
@@ -959,19 +1088,19 @@ export function StudioEditor({
               activeId={page.id}
               onSelect={(id) => {
                 setPageId(id)
-                setSelectedId(null)
+                clearSelection()
               }}
               onAdd={() => {
                 const result = addPage(doc)
                 apply(result.doc)
                 setPageId(result.pageId)
-                setSelectedId(null)
+                clearSelection()
               }}
               onDuplicate={() => {
                 const result = duplicatePage(doc, page.id)
                 apply(result.doc)
                 setPageId(result.pageId)
-                setSelectedId(null)
+                clearSelection()
               }}
               onMove={(direction) => apply(movePage(doc, page.id, direction))}
               onDelete={() => {
@@ -984,7 +1113,7 @@ export function StudioEditor({
                 const next = removePage(doc, page.id)
                 apply(next)
                 setPageId(next.pages[0].id)
-                setSelectedId(null)
+                clearSelection()
               }}
             />
           </div>

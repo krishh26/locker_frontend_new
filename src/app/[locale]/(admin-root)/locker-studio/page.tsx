@@ -11,6 +11,7 @@ import {
   LayoutTemplate,
   Mail,
   Megaphone,
+  Link2,
   Newspaper,
   Plus,
   Search,
@@ -29,6 +30,7 @@ import {
 } from "@/store/api/studio/studioApi"
 import { createPage, STUDIO_SCHEMA_VERSION } from "./lib/document"
 import { STUDIO_TEMPLATES, type StudioTemplate } from "./lib/templates"
+import { ImportCanvaDialog } from "./components/import-canva-dialog"
 
 const CATEGORY_ICONS: Record<string, typeof Newspaper> = {
   Newsletters: Newspaper,
@@ -60,6 +62,7 @@ export default function LockerStudioPage() {
   const [query, setQuery] = useState("")
   const [category, setCategory] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
+  const [canvaOpen, setCanvaOpen] = useState(false)
   const { data, isLoading, isError } = useListStudioDesignsQuery()
   const { data: libraryData } = useListStudioTemplatesQuery({
     q: query.trim() || undefined,
@@ -210,11 +213,17 @@ export default function LockerStudioPage() {
         })}
       </div>
 
+      <ImportCanvaDialog open={canvaOpen} onOpenChange={setCanvaOpen} />
+
       <div className="flex-1 px-6 pb-10">
         {tab === "home" ? (
           <>
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-lg font-semibold">Continue designing</h2>
+              <Button type="button" variant="outline" onClick={() => setCanvaOpen(true)}>
+                <Link2 className="size-4" />
+                Import from Canva
+              </Button>
             </div>
             {isLoading ? <p className="text-sm text-muted-foreground">Loading documents…</p> : null}
             {isError ? <p className="text-sm text-destructive">Could not load documents.</p> : null}

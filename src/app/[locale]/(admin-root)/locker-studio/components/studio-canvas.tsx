@@ -19,8 +19,9 @@ import {
 } from "react-konva"
 import { createId, type StudioElement, type StudioGuide, type StudioPage, type TextElement } from "../lib/document"
 import { clipFramePath, findFrameAt, FRAME_DRAG_TYPE, isPhotoFrame } from "../lib/frames"
-import { elementsInMarquee, normalizeRect } from "../lib/selection"
-import { formatTextContent } from "../lib/text-format"
+import { clientToPage, elementsInMarquee, idsMovedWithDrag, normalizeRect } from "../lib/selection"
+import { loadStudioFont } from "../lib/font-loader"
+import { konvaTextConfig, minTextBoxWidth, textBoxSize, textResizeBox } from "../lib/text-metrics"
 import { ObjectContextToolbar } from "./studio-object-toolbar"
 import { TextContextToolbar, type TextAnchor } from "./studio-text-toolbar"
 
@@ -29,6 +30,9 @@ type Props = {
   zoom: number
   selectedIds: string[]
   onSelect: (ids: string[]) => void
+  onSelectPage?: () => void
+  onClearSelection?: () => void
+  pageSelected?: boolean
   onChange: (id: string, patch: Partial<StudioElement>) => void
   onCommit: (patches: { id: string; x: number; y: number }[]) => void
   snap: boolean
@@ -301,12 +305,15 @@ function fitBox(fit: "fill" | "contain" | "cover", frameW: number, frameH: numbe
 
 const PAGE_MARGIN = 40
 
-export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCommit, snap, grid, gridSize, rulers, showGuides, showMargins, onGuides, crop, onCrop, frameEdit, onFrameEdit, onStartFrameEdit, onDropImage, onContextMenu, textToolbar, objectToolbar }: Props) {
+export function StudioCanvas({ page, zoom, selectedIds, onSelect, onSelectPage, onClearSelection, pageSelected, onChange, onCommit, snap, grid, gridSize, rulers, showGuides, showMargins, onGuides, crop, onCrop, frameEdit, onFrameEdit, onStartFrameEdit, onDropImage, onContextMenu, textToolbar, objectToolbar }: Props) {
   const transformerRef = useRef<Konva.Transformer>(null)
   const stageRef = useRef<Konva.Stage>(null)
+  const layerRef = useRef<Konva.Layer>(null)
   const scrollerRef = useRef<HTMLDivElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const nodeRefs = useRef(new Map<string, Konva.Node>())
+  const draggingIdsRef = useRef(new Set<string>())
+  const activeAnchorRef = useRef("")
   const [textAnchor, setTextAnchor] = useState<TextAnchor | null>(null)
   const [textViewport, setTextViewport] = useState<{ left: number; top: number; right: number; bottom: number; width: number; height: number } | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -318,26 +325,48 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
   const marqueeStart = useRef<{ x: number; y: number } | null>(null)
   const marqueeRect = useRef<{ x: number; y: number; w: number; h: number } | null>(null)
   const marqueeAdditive = useRef(false)
+  const marqueeFromPage = useRef(false)
   const pageRef = useRef(page)
   const selectedIdsRef = useRef(selectedIds)
   const onSelectRef = useRef(onSelect)
+  const onSelectPageRef = useRef(onSelectPage)
+  const onClearSelectionRef = useRef(onClearSelection)
   const zoomRef = useRef(zoom)
   pageRef.current = page
   selectedIdsRef.current = selectedIds
   onSelectRef.current = onSelect
+  onSelectPageRef.current = onSelectPage
+  onClearSelectionRef.current = onClearSelection
   zoomRef.current = zoom
   const cropRef = useRef<Konva.Rect>(null)
   const cropTransformerRef = useRef<Konva.Transformer>(null)
   const [dropFrameId, setDropFrameId] = useState<string | null>(null)
+  const [fontsReady, setFontsReady] = useState(0)
+  useEffect(() => {
+    let cancelled = false
+    const jobs = page.elements
+      .filter((element): element is Extract<StudioElement, { type: "text" }> => element.type === "text")
+      .map((element) => loadStudioFont(element.fontFamily, element.fontStyle))
+    void Promise.all(jobs).then(() => {
+      if (cancelled) return
+      setFontsReady((value) => value + 1)
+      layerRef.current?.batchDraw()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [page.elements])
+
   const textToolbarRef = useRef(textToolbar)
   textToolbarRef.current = textToolbar
   const toolbarTargetId = textToolbar?.element.id ?? objectToolbar?.element.id ?? null
+  const editingText = page.elements.find((element): element is Extract<StudioElement, { type: "text" }> => element.id === editingId && element.type === "text")
 
   const measureTextToolbar = useCallback(() => {
     const scroller = scrollerRef.current
     const stage = stageRef.current
     const selected = page.elements.find((element) => element.id === toolbarTargetId)
-    if (!scroller || !stage || !selected || selectedIds.length !== 1 || selectedIds[0] !== selected.id) {
+    if (!scroller || !stage || !selected || !selectedIds.includes(selected.id)) {
       setTextAnchor(null)
       return
     }
@@ -448,7 +477,7 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
     if (!transformer) return
     const single = selectedIds.length === 1 ? page.elements.find((element) => element.id === selectedIds[0]) : null
     transformer.nodes(editingId || crop || frameEdit ? [] : nodes.length > 0 ? nodes : node ? [node] : [])
-    transformer.keepRatio(Boolean(single?.lockRatio))
+    transformer.keepRatio(single?.type === "text" ? false : Boolean(single?.lockRatio))
     transformer.getLayer()?.batchDraw()
     measureTextToolbar()
     if (crop && cropRef.current && cropTransformerRef.current) {
@@ -463,16 +492,21 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
     const scaleY = node.scaleY()
     node.scaleX(1)
     node.scaleY(1)
-    const width = Math.max(12, node.width() * scaleX)
-    const height = Math.max(12, node.height() * scaleY)
+    let width = Math.max(12, node.width() * scaleX)
+    let height = Math.max(12, node.height() * scaleY)
+    const patch: Partial<StudioElement> = { rotation: node.rotation(), width, height }
+    if (element?.type === "text") {
+      const box = textResizeBox(element, width, height, activeAnchorRef.current)
+      width = box.width
+      height = box.height
+      Object.assign(patch, { width, height, rotation: node.rotation() })
+    }
     const origin = element ? topLeft({ ...element, width, height }, node) : { x: node.x(), y: node.y() }
     const snapped = snap ? snapPosition(origin, width, height, page, page.elements.filter((item) => item.id !== id && !item.hidden), zoom, grid ? gridSize : 0, showGuides, showMargins) : { ...origin, guideX: null as number | null, guideY: null as number | null }
     onChange(id, {
+      ...patch,
       x: snapped.x,
       y: snapped.y,
-      rotation: node.rotation(),
-      width,
-      height,
     })
   }
 
@@ -495,7 +529,10 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
   }
 
   const finishText = () => {
-    if (editingId) onChange(editingId, { text: draft })
+    if (editingId) {
+      const current = page.elements.find((item): item is TextElement => item.id === editingId && item.type === "text")
+      onChange(editingId, current ? { text: draft } : { text: draft })
+    }
     setEditingId(null)
     setEditorBox(null)
   }
@@ -503,7 +540,7 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
   const toPage = (clientX: number, clientY: number) => {
     const rect = stageRef.current?.container().getBoundingClientRect()
     if (!rect) return { x: 0, y: 0 }
-    return { x: (clientX - rect.left) / zoomRef.current, y: (clientY - rect.top) / zoomRef.current }
+    return clientToPage(clientX, clientY, rect, zoomRef.current)
   }
 
   const placeMarqueeOverlay = (rect: { x: number; y: number; w: number; h: number } | null) => {
@@ -524,25 +561,41 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
     })
   }
 
-  const emptyCanvasHit = (clientX: number, clientY: number) => {
+  const pointerOnStage = (clientX: number, clientY: number) => {
     const stage = stageRef.current
     if (!stage) return false
     const box = stage.container().getBoundingClientRect()
-    if (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) return true
+    return clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom
+  }
+
+  const emptyPageHit = (clientX: number, clientY: number) => {
+    const stage = stageRef.current
+    if (!stage || !pointerOnStage(clientX, clientY)) return false
+    const box = stage.container().getBoundingClientRect()
     const hit = stage.getIntersection({ x: clientX - box.left, y: clientY - box.top })
     return !hit || hit.name() === "page-bg"
+  }
+
+  const isMarqueeSurface = (target: EventTarget | null) => {
+    const node = target as HTMLElement | null
+    if (!node || !scrollerRef.current?.contains(node)) return false
+    if (node.closest("textarea, input, button, select, [contenteditable='true']")) return false
+    return node === scrollerRef.current || Boolean(wrapRef.current?.contains(node))
   }
 
   const beginMarquee = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
     if (editingId || crop || frameEdit) return
-    if (!scrollerRef.current?.contains(event.target as Node)) return
-    const target = event.target as HTMLElement
-    if (target.closest("textarea, input, button, select, [contenteditable='true']")) return
-    if (!emptyCanvasHit(event.clientX, event.clientY)) return
-    event.preventDefault()
+    if (!isMarqueeSurface(event.target)) return
+    const host = event.target as HTMLElement | null
+    const onCanvas = host?.tagName === "CANVAS" || Boolean(host?.closest("canvas"))
+    const onPage = pointerOnStage(event.clientX, event.clientY)
+    if (onCanvas && !emptyPageHit(event.clientX, event.clientY)) return
+    if (onPage && !emptyPageHit(event.clientX, event.clientY)) return
+    if (onCanvas || onPage) event.preventDefault()
     const start = toPage(event.clientX, event.clientY)
     marqueeStart.current = start
+    marqueeFromPage.current = onPage
     marqueeAdditive.current = event.shiftKey || event.ctrlKey || event.metaKey
     const initial = { x: start.x, y: start.y, w: 0, h: 0 }
     marqueeRect.current = initial
@@ -562,18 +615,30 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
       window.removeEventListener("pointercancel", up)
       scrollerRef.current?.removeEventListener("scroll", refresh)
       const startPoint = marqueeStart.current
+      const startedOnPage = marqueeFromPage.current
       marqueeStart.current = null
       marqueeRect.current = null
+      marqueeFromPage.current = false
       setMarqueeOverlay(null)
       if (!startPoint) return
       const point = toPage(ev.clientX, ev.clientY)
       const rect = normalizeRect(startPoint.x, startPoint.y, point.x, point.y)
       const dragged = rect.w * zoomRef.current > 4 || rect.h * zoomRef.current > 4
       if (!dragged) {
-        if (!marqueeAdditive.current) onSelectRef.current([])
+        if (!marqueeAdditive.current) {
+          if (startedOnPage && onSelectPageRef.current) onSelectPageRef.current()
+          else if (startedOnPage) onSelectRef.current([])
+          else onClearSelectionRef.current?.()
+        }
         return
       }
       const ids = elementsInMarquee(pageRef.current.elements, rect).map((element) => element.id)
+      if (ids.length === 0 && !marqueeAdditive.current) {
+        if (startedOnPage && onSelectPageRef.current) onSelectPageRef.current()
+        else if (startedOnPage) onSelectRef.current([])
+        else onClearSelectionRef.current?.()
+        return
+      }
       onSelectRef.current(marqueeAdditive.current ? [...new Set([...selectedIdsRef.current, ...ids])] : ids)
     }
     window.addEventListener("pointermove", move)
@@ -628,7 +693,7 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
   }
 
   return (
-    <div ref={scrollerRef} className="editor-scrollbar-hidden relative min-h-0 w-full flex-1 overflow-auto bg-[#eef1f4]" onPointerDown={beginMarquee}>
+    <div ref={scrollerRef} className="editor-scrollbar-hidden relative min-h-0 w-full flex-1 overflow-auto bg-[#f3f4f6]" onPointerDown={beginMarquee}>
       <div ref={wrapRef} className="relative min-h-full min-w-full">
       <div className="mx-auto mb-8 mt-16" style={{ width: page.width * zoom + (rulers ? 24 : 0), height: page.height * zoom + (rulers ? 24 : 0) }}>
         {rulers ? (
@@ -646,7 +711,7 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
             </button>
           ) : null}
       <div
-        className="relative border border-black/[0.06] bg-white shadow-[0_12px_40px_rgba(15,23,42,0.08)]"
+        className={`relative border bg-white shadow-[0_10px_30px_rgba(15,23,42,0.08)] ${pageSelected ? "border-primary/40 ring-2 ring-primary/20" : "border-black/[0.06]"}`}
         style={{ width: page.width * zoom, height: page.height * zoom }}
         onContextMenu={onContextMenu}
         onDragOver={(event) => {
@@ -680,14 +745,14 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
           scaleX={zoom}
           scaleY={zoom}
         >
-          <Layer>
+          <Layer ref={layerRef}>
             <Rect
               name="page-bg"
               x={0}
               y={0}
               width={page.width}
               height={page.height}
-              fill={page.background}
+              fill={page.background || "#ffffff"}
               listening
             />
             {page.gradientFrom && page.gradientTo ? (
@@ -705,66 +770,135 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
             {page.backgroundImage ? <PageBackgroundImage page={page} /> : null}
             {page.backgroundPattern ? <PagePattern page={page} /> : null}
             {page.elements.map((element) => {
+              const textFrame = element.type === "text" ? textBoxSize(element) : null
+              void fontsReady
+              const nodeWidth = textFrame?.width ?? element.width
+              const nodeHeight = textFrame?.height ?? element.height
+              const centered = centeredShape(element)
+              const liveNode = nodeRefs.current.get(element.id)
+              const dragging = draggingIdsRef.current.has(element.id)
+              const originX = centered ? element.x + element.width / 2 : element.x
+              const originY = centered ? element.y + element.height / 2 : element.y
+              const liveWidth = dragging && liveNode ? liveNode.width() : nodeWidth
+              const liveHeight = dragging && liveNode ? liveNode.height() : nodeHeight
+              const selectElement = (event: Konva.KonvaEventObject<MouseEvent | PointerEvent | TouchEvent>) => {
+                event.cancelBubble = true
+                event.evt.stopPropagation()
+                draggingIdsRef.current.add(element.id)
+                if (event.evt.shiftKey || event.evt.ctrlKey || event.evt.metaKey) {
+                  const next = selectedIdsRef.current.includes(element.id)
+                    ? selectedIdsRef.current.filter((id) => id !== element.id)
+                    : [...selectedIdsRef.current, element.id]
+                  selectedIdsRef.current = next
+                  onSelect(next)
+                  return
+                }
+                if (selectedIdsRef.current.includes(element.id)) return
+                const next = element.groupId
+                  ? page.elements.filter((item) => item.groupId === element.groupId).map((item) => item.id)
+                  : [element.id]
+                selectedIdsRef.current = next
+                onSelect(next)
+              }
               const common = {
                 id: element.id,
                 ref: (node: Konva.Node | null) => {
                   if (node) nodeRefs.current.set(element.id, node)
                   else nodeRefs.current.delete(element.id)
                 },
-                x: element.x,
-                y: element.y,
-                width: element.width,
-                height: element.height,
+                x: dragging && liveNode ? liveNode.x() : originX,
+                y: dragging && liveNode ? liveNode.y() : originY,
+                width: liveWidth,
+                height: liveHeight,
                 rotation: element.rotation,
                 opacity: element.hidden ? 0 : editingId === element.id ? 0 : element.opacity,
                 visible: !element.hidden,
                 draggable: editingId !== element.id && !element.locked && crop?.id !== element.id && frameEdit?.id !== element.id,
-                onMouseDown: (event: Konva.KonvaEventObject<MouseEvent>) => {
-                  event.cancelBubble = true
-                  if (event.evt.shiftKey || event.evt.ctrlKey || event.evt.metaKey) {
-                    onSelect(selectedIds.includes(element.id) ? selectedIds.filter((id) => id !== element.id) : [...selectedIds, element.id])
-                    return
-                  }
-                  if (selectedIds.includes(element.id)) return
-                  if (element.groupId) {
-                    onSelect(page.elements.filter((item) => item.groupId === element.groupId).map((item) => item.id))
-                    return
-                  }
-                  onSelect([element.id])
-                },
+                onPointerDown: selectElement,
                 onTap: () => onSelect(element.groupId ? page.elements.filter((item) => item.groupId === element.groupId).map((item) => item.id) : [element.id]),
+                onDragStart: (event: Konva.KonvaEventObject<DragEvent>) => {
+                  draggingIdsRef.current.add(element.id)
+                  event.cancelBubble = true
+                  event.evt.stopPropagation()
+                  if (!selectedIdsRef.current.includes(element.id)) {
+                    const next = [element.id]
+                    selectedIdsRef.current = next
+                    onSelect(next)
+                  }
+                },
                 onDragMove: (event: Konva.KonvaEventObject<DragEvent>) => {
-                  const moved = topLeft(element, event.target)
+                  const sized = { ...element, width: nodeWidth, height: nodeHeight }
+                  const moved = topLeft(sized, event.target)
                   const others = page.elements.filter((item) => item.id !== element.id && !item.hidden)
-                  const snapped = snap ? snapPosition(moved, element.width, element.height, page, others, zoom, grid ? gridSize : 0, showGuides, showMargins) : { ...moved, guideX: null as number | null, guideY: null as number | null }
-                  placeNode(element, event.target, snapped.x, snapped.y)
+                  const snapped = snap ? snapPosition(moved, nodeWidth, nodeHeight, page, others, zoom, grid ? gridSize : 0, showGuides, showMargins) : { ...moved, guideX: null as number | null, guideY: null as number | null }
+                  placeNode(sized, event.target, snapped.x, snapped.y)
                   const dx = snapped.x - element.x
                   const dy = snapped.y - element.y
-                  const peers = page.elements.filter((item) => item.id !== element.id && (selectedIds.includes(item.id) || (element.groupId && item.groupId === element.groupId)))
-                  peers.forEach((peer) => {
+                  const moving = new Set(idsMovedWithDrag(page.elements, element.id, selectedIdsRef.current))
+                  page.elements.forEach((peer) => {
+                    if (peer.id === element.id || !moving.has(peer.id)) return
                     const node = nodeRefs.current.get(peer.id)
                     if (node) placeNode(peer, node, peer.x + dx, peer.y + dy)
                   })
-                  setGuides({ x: snapped.guideX, y: snapped.guideY })
-                  measureTextToolbar()
+                  setGuides((current) => (
+                    current.x === snapped.guideX && current.y === snapped.guideY
+                      ? current
+                      : { x: snapped.guideX, y: snapped.guideY }
+                  ))
                 },
                 onDragEnd: (event: Konva.KonvaEventObject<DragEvent>) => {
                   const moved = topLeft(element, event.target)
                   const dx = moved.x - element.x
                   const dy = moved.y - element.y
-                  const peers = page.elements.filter((item) => selectedIds.includes(item.id) || item.id === element.id || (element.groupId && item.groupId === element.groupId))
-                  onCommit(peers.filter((item) => !item.locked).map((item) => ({ id: item.id, x: item.x + dx, y: item.y + dy })))
+                  const moving = idsMovedWithDrag(page.elements, element.id, selectedIdsRef.current)
+                  draggingIdsRef.current.delete(element.id)
+                  onCommit(moving.map((id) => {
+                    const item = page.elements.find((peer) => peer.id === id)
+                    return { id, x: (item?.x ?? 0) + dx, y: (item?.y ?? 0) + dy }
+                  }))
                   setGuides({ x: null, y: null })
                 },
-                onTransform: () => measureTextToolbar(),
+                onMouseUp: () => {
+                  draggingIdsRef.current.delete(element.id)
+                },
+                onTransformStart: () => {
+                  draggingIdsRef.current.add(element.id)
+                  activeAnchorRef.current = transformerRef.current?.getActiveAnchor() ?? ""
+                },
+                onTransform: (event: Konva.KonvaEventObject<Event>) => {
+                  if (element.type !== "text") return
+                  const node = event.target as Konva.Group
+                  const transformer = transformerRef.current
+                  const anchor = transformer?.getActiveAnchor() || activeAnchorRef.current
+                  activeAnchorRef.current = anchor
+                  const box = textResizeBox(
+                    element,
+                    node.width() * node.scaleX(),
+                    node.height() * node.scaleY(),
+                    anchor,
+                  )
+                  node.scaleX(1)
+                  node.scaleY(1)
+                  node.width(box.width)
+                  node.height(box.height)
+                  const background = node.findOne("Rect")
+                  const textNode = node.findOne("Text")
+                  background?.width(box.width)
+                  background?.height(box.height)
+                  textNode?.width(box.width)
+                  textNode?.height(box.height)
+                  transformer?.forceUpdate()
+                },
                 onTransformEnd: (event: Konva.KonvaEventObject<Event>) => {
+                  draggingIdsRef.current.delete(element.id)
                   commitTransform(element.id, event.target)
+                  activeAnchorRef.current = ""
                   measureTextToolbar()
                 },
               }
 
               if (element.type === "text") {
-                const decoration = [element.underline ? "underline" : "", element.strikethrough ? "line-through" : ""].filter(Boolean).join(" ")
+                const frame = textFrame ?? { width: element.width, height: element.height }
                 return (
                   <Group
                     key={element.id}
@@ -773,25 +907,15 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
                     onDblTap={() => openTextEditor(element)}
                   >
                     <Rect
-                      width={element.width}
-                      height={element.height}
+                      width={frame.width}
+                      height={frame.height}
                       fill={element.background || "transparent"}
                       cornerRadius={element.cornerRadius ?? 0}
                     />
                     <Text
-                      width={element.width}
-                      height={element.height}
-                      text={formatTextContent(element)}
-                      fontSize={element.fontSize}
-                      fontFamily={element.fontFamily}
-                      fontStyle={element.fontStyle === "normal" ? "normal" : element.fontStyle}
-                      textDecoration={decoration}
-                      align={element.align === "justify" ? "justify" : element.align}
-                      verticalAlign={element.verticalAlign ?? "top"}
-                      wrap={element.wrap === "none" ? "none" : "word"}
-                      padding={element.padding ?? 0}
-                      lineHeight={element.lineHeight ?? 1}
-                      letterSpacing={element.letterSpacing ?? 0}
+                      {...konvaTextConfig(element)}
+                      width={frame.width}
+                      height={frame.height}
                       fill={element.fill}
                       stroke={element.strokeWidth > 0 ? element.stroke : undefined}
                       strokeWidth={element.strokeWidth}
@@ -832,8 +956,6 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
                   <Ellipse
                     key={element.id}
                     {...common}
-                    x={element.x + element.width / 2}
-                    y={element.y + element.height / 2}
                     radiusX={element.width / 2}
                     radiusY={element.height / 2}
                     offsetX={0}
@@ -868,8 +990,6 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
                   <Node
                     key={element.id}
                     {...common}
-                    x={element.x + element.width / 2}
-                    y={element.y + element.height / 2}
                     offsetX={element.width / 2}
                     offsetY={element.height / 2}
                     points={[0, element.height / 2, element.width, element.height / 2]}
@@ -889,8 +1009,6 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
                   <RegularPolygon
                     key={element.id}
                     {...common}
-                    x={element.x + element.width / 2}
-                    y={element.y + element.height / 2}
                     sides={element.shape === "triangle" ? 3 : Math.max(3, element.sides ?? 5)}
                     radius={Math.min(element.width, element.height) / 2}
                     fill={element.fill}
@@ -906,8 +1024,6 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
                   <Star
                     key={element.id}
                     {...common}
-                    x={element.x + element.width / 2}
-                    y={element.y + element.height / 2}
                     numPoints={Math.max(3, element.starPoints ?? 5)}
                     innerRadius={outer / 2.2}
                     outerRadius={outer}
@@ -989,16 +1105,17 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
             {selectedIds.length > 1 ? selectedIds.map((id) => {
               const element = page.elements.find((item) => item.id === id)
               if (!element || element.hidden) return null
+              const box = element.type === "text" ? textBoxSize(element) : { width: element.width, height: element.height }
               const centered = centeredShape(element)
               return (
                 <Rect
                   key={`selection-${id}`}
-                  x={centered ? element.x + element.width / 2 : element.x}
-                  y={centered ? element.y + element.height / 2 : element.y}
-                  offsetX={centered ? element.width / 2 : 0}
-                  offsetY={centered ? element.height / 2 : 0}
-                  width={element.width}
-                  height={element.height}
+                  x={centered ? element.x + box.width / 2 : element.x}
+                  y={centered ? element.y + box.height / 2 : element.y}
+                  offsetX={centered ? box.width / 2 : 0}
+                  offsetY={centered ? box.height / 2 : 0}
+                  width={box.width}
+                  height={box.height}
                   rotation={element.rotation}
                   stroke="#8b3dff"
                   strokeWidth={1.5 / zoom}
@@ -1010,6 +1127,7 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
             <Transformer
               ref={transformerRef}
               rotateEnabled
+              shouldOverdrawWholeArea={false}
               borderStroke="#8b3dff"
               anchorStroke="#8b3dff"
               anchorFill="#ffffff"
@@ -1025,7 +1143,11 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
                 "bottom-center",
               ]}
               boundBoxFunc={(oldBox, newBox) => {
-                if (newBox.width < 12 || newBox.height < 12) return oldBox
+                if (Math.abs(newBox.height) < 12) return oldBox
+                const selected = transformerRef.current?.nodes()[0]
+                const current = selected ? page.elements.find((item) => item.id === selected.id()) : null
+                const minWidth = current?.type === "text" ? minTextBoxWidth(current) * zoom : 12
+                if (Math.abs(newBox.width) < minWidth) return oldBox
                 return newBox
               }}
             />
@@ -1035,7 +1157,14 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
           <textarea
             autoFocus
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              const field = event.target
+              setDraft(field.value)
+              const needed = field.scrollHeight
+              if (needed > editorBox.height) {
+                setEditorBox({ ...editorBox, height: needed })
+              }
+            }}
             onBlur={finishText}
             onKeyDown={(event) => {
               if (event.key === "Escape") {
@@ -1051,7 +1180,17 @@ export function StudioCanvas({ page, zoom, selectedIds, onSelect, onChange, onCo
               width: editorBox.width,
               height: editorBox.height,
               fontSize: editorBox.fontSize,
-              lineHeight: 1.2,
+              lineHeight: editingText?.lineHeight ?? 1,
+              fontFamily: editingText?.fontFamily,
+              fontWeight: editingText?.fontStyle.includes("bold") ? 700 : 400,
+              fontStyle: editingText?.fontStyle.includes("italic") ? "italic" : "normal",
+              letterSpacing: `${(editingText?.letterSpacing ?? 0) * zoom}px`,
+              textAlign: editingText?.align ?? "left",
+              overflow: "hidden",
+              boxSizing: "border-box",
+              whiteSpace: "pre-wrap",
+              overflowWrap: "break-word",
+              padding: 0,
             }}
           />
         ) : null}

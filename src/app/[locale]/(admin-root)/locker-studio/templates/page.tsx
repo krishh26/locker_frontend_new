@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { useRouter } from "@/i18n/navigation"
-import { Search, Trash2, Upload } from "lucide-react"
+import { Link2, Search, Trash2, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { UploadTemplateDialog } from "../components/upload-template-dialog"
+import { ImportCanvaDialog } from "../components/import-canva-dialog"
 import {
   useCreateStudioDesignMutation,
   useDeleteStudioTemplateMutation,
@@ -43,6 +44,7 @@ export default function StudioTemplateLibraryPage() {
   const [category, setCategory] = useState<string | null>(null)
   const [previewId, setPreviewId] = useState<number | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
+  const [canvaOpen, setCanvaOpen] = useState(false)
 
   const { data, isLoading, isError, refetch } = useListStudioTemplatesQuery({
     q: query.trim() || undefined,
@@ -133,6 +135,7 @@ export default function StudioTemplateLibraryPage() {
       />
 
       <UploadTemplateDialog open={uploadOpen} onOpenChange={setUploadOpen} />
+      <ImportCanvaDialog open={canvaOpen} onOpenChange={setCanvaOpen} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative max-w-md flex-1">
@@ -147,6 +150,10 @@ export default function StudioTemplateLibraryPage() {
         <Button type="button" variant="outline" onClick={() => setUploadOpen(true)}>
           <Upload className="size-4" />
           Upload template
+        </Button>
+        <Button type="button" variant="outline" onClick={() => setCanvaOpen(true)}>
+          <Link2 className="size-4" />
+          Import from Canva
         </Button>
         <div className="flex flex-wrap gap-2">
           <Button

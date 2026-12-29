@@ -106,7 +106,10 @@ export function StudioProperties({ page, element, onPageChange, onElementChange,
           <Input
             type="color"
             value={page.background}
-            onChange={(event) => onPageChange({ background: event.target.value })}
+            onChange={(event) => {
+              const next = event.target.value
+              if (/^#[0-9a-fA-F]{6}$/.test(next)) onPageChange({ background: next.toLowerCase() })
+            }}
             className="h-8 w-14 p-1"
           />
         </label>

@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Search, Upload } from "lucide-react"
+import { Link2, Search, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -42,6 +42,7 @@ import {
   type StudioTemplateStatus,
 } from "@/store/api/studio/studioApi"
 import { UploadTemplateDialog } from "../components/upload-template-dialog"
+import { ImportCanvaDialog } from "../components/import-canva-dialog"
 
 function apiErrorMessage(error: unknown, fallback: string) {
   if (error && typeof error === "object" && "data" in error) {
@@ -75,6 +76,7 @@ export default function ManageStudioTemplatesPage() {
   const [thumbFile, setThumbFile] = useState<File | null>(null)
   const [coverFile, setCoverFile] = useState<File | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
+  const [canvaOpen, setCanvaOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<StudioTemplateRecord | null>(null)
 
   const rows = useMemo(() => data?.data ?? [], [data?.data])
@@ -180,6 +182,10 @@ export default function ManageStudioTemplatesPage() {
           <Upload className="size-4" />
           Upload template
         </Button>
+        <Button type="button" variant="outline" onClick={() => setCanvaOpen(true)}>
+          <Link2 className="size-4" />
+          Import from Canva
+        </Button>
       </div>
 
       <UploadTemplateDialog
@@ -187,6 +193,7 @@ export default function ManageStudioTemplatesPage() {
         onOpenChange={setUploadOpen}
         onSaved={() => void refetch()}
       />
+      <ImportCanvaDialog open={canvaOpen} onOpenChange={setCanvaOpen} />
 
       {isLoading ? <p className="text-sm text-muted-foreground">Loading templates…</p> : null}
       {isError ? <p className="text-sm text-destructive">Could not load templates.</p> : null}

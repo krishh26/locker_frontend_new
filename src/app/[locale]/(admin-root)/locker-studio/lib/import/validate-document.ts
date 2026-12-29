@@ -75,6 +75,9 @@ function validateElement(element: unknown, path: string, errors: string[]) {
     }
     requireNumber(element.fontSize, `${path}.fontSize`, errors)
     requireString(element.fontFamily, `${path}.fontFamily`, errors, 80)
+    if (typeof element.fontFamily === "string" && !/^[A-Za-z0-9][A-Za-z0-9 .'-]{0,78}$/.test(element.fontFamily)) {
+      errors.push(`${path}.fontFamily: unsupported font family`)
+    }
     if (!FONT_STYLES.has(String(element.fontStyle))) errors.push(`${path}.fontStyle: unsupported`)
     if (typeof element.underline !== "boolean") errors.push(`${path}.underline: must be boolean`)
     if (!ALIGNS.has(String(element.align))) errors.push(`${path}.align: unsupported`)
@@ -99,7 +102,7 @@ function validatePage(page: unknown, path: string, errors: string[]) {
   requireString(page.name, `${path}.name`, errors, 200)
   requireNumber(page.width, `${path}.width`, errors)
   requireNumber(page.height, `${path}.height`, errors)
-  requireString(page.background, `${path}.background`, errors, 40)
+  if (page.background !== undefined) requireString(page.background, `${path}.background`, errors, 40)
   if (!Array.isArray(page.elements) || page.elements.length > 200) {
     errors.push(`${path}.elements: expected an array of at most 200 items`)
     return
@@ -158,7 +161,7 @@ export function validateClientDocument(input: unknown): ClientValidation {
 
 export function summarizeDocument(
   document: StudioDocument,
-  format: "locker-studio-json" | "svg",
+  format: "locker-studio-json" | "svg" | "pptx",
   warnings: string[] = [],
 ) {
   const first = document.pages[0]

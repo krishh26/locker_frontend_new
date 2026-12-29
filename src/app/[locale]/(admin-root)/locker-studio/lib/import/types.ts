@@ -1,6 +1,6 @@
 import type { StudioDocument } from "../document"
 
-export type StudioImportFormat = "locker-studio-json" | "svg" | "unsupported"
+export type StudioImportFormat = "locker-studio-json" | "svg" | "pptx" | "unsupported"
 
 export type StudioImportSummary = {
   format: StudioImportFormat

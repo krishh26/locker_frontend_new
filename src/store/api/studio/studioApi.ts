@@ -105,6 +105,45 @@ export type UpdateStudioTemplateBody = {
   cover_data_url?: string
 }
 
+export type StudioFontRecord = {
+  family: string
+  category: "sans-serif" | "serif" | "display" | "handwriting" | "monospace" | "indic"
+  source: "google"
+  weights: number[]
+  italic: boolean
+  subsets: string[]
+}
+
+export type StudioFontCatalogue = {
+  configured: boolean
+  items: StudioFontRecord[]
+  cached: boolean
+  message?: string
+}
+
+export type CanvaImportCapability = {
+  credentialsConfigured: boolean
+  oauthConnected: boolean
+  publicUrlGrantsAccess: boolean
+  directEditableImport: boolean
+  officialApis: string[]
+  reason: string
+  nextStep: "export-pptx"
+  supportedUpload: "pptx"
+}
+
+export type CanvaImportInspect = {
+  url: string
+  kind: "design" | "shortlink"
+  designId: string | null
+  shortlinkId: string | null
+  directAccess: boolean
+  publicUrlGrantsAccess: boolean
+  capability: CanvaImportCapability
+  nextStep: "export-pptx"
+  message: string
+}
+
 export const studioApi = createApi({
   reducerPath: "studioApi",
   baseQuery,
@@ -222,6 +261,15 @@ export const studioApi = createApi({
       query: ({ id, name }) => ({ url: `/studio-template/${id}/use`, method: "POST", body: name ? { name } : {} }),
       invalidatesTags: ["StudioDesign"],
     }),
+    getCanvaImportCapability: builder.query<Envelope<CanvaImportCapability>, void>({
+      query: () => "/studio-design/canva-import/capability",
+    }),
+    inspectCanvaImportUrl: builder.mutation<Envelope<CanvaImportInspect>, { url: string }>({
+      query: (body) => ({ url: "/studio-design/canva-import/inspect", method: "POST", body }),
+    }),
+    listStudioFonts: builder.query<Envelope<StudioFontCatalogue>, { q?: string; category?: string; subset?: string } | void>({
+      query: (params) => ({ url: "/studio-design/fonts", params: params ?? {} }),
+    }),
   }),
 })
 
@@ -247,4 +295,7 @@ export const {
   useDuplicateStudioTemplateMutation,
   useDeleteStudioTemplateMutation,
   useUseStudioTemplateMutation,
+  useGetCanvaImportCapabilityQuery,
+  useInspectCanvaImportUrlMutation,
+  useListStudioFontsQuery,
 } = studioApi

@@ -26,7 +26,7 @@ export function StudioIconButton({ label, side = "bottom", children, className, 
   return (
     <Tooltip delayDuration={400}>
       <TooltipTrigger asChild>
-        <Button size="icon" variant="ghost" aria-label={label} className={className ?? "size-8"} {...props}>
+        <Button size="icon" variant="ghost" aria-label={label} className={className ?? "size-8 rounded-lg hover:bg-slate-100"} {...props}>
           {children}
         </Button>
       </TooltipTrigger>

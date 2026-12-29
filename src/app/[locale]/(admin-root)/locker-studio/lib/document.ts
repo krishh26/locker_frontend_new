@@ -136,15 +136,25 @@ const base = (partial: Partial<ElementBase> = {}): ElementBase => ({
 })
 
 export function createTextElement(partial: Partial<TextElement> = {}): TextElement {
+  const fontSize = partial.fontSize ?? 32
+  const lineHeight = partial.lineHeight ?? 1
+  const padding = partial.padding ?? 0
   return {
-    ...base({ width: 320, height: 64, fill: "#111827", stroke: "#111827", strokeWidth: 0 }),
+    ...base({
+      width: 320,
+      height: Math.ceil(fontSize * lineHeight + padding * 2),
+      fill: "#111827",
+      stroke: "#111827",
+      strokeWidth: 0,
+    }),
     type: "text",
     text: "Add a heading",
-    fontSize: 32,
+    fontSize,
     fontFamily: "Arial",
     fontStyle: "bold",
     underline: false,
     align: "left",
+    wrap: "word",
     ...partial,
     id: partial.id ?? createId(),
   }

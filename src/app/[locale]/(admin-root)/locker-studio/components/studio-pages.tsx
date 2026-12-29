@@ -27,8 +27,8 @@ export function StudioPages({ pages, activeId, onSelect, onAdd, onDuplicate, onD
             onClick={() => onSelect(page.id)}
             aria-label={`Page ${index + 1}`}
             className={cn(
-              "flex h-9 w-12 shrink-0 flex-col items-center justify-center rounded-md border bg-white text-[10px]",
-              page.id === activeId ? "border-primary ring-2 ring-primary/25" : "border-border",
+              "flex h-9 w-12 shrink-0 flex-col items-center justify-center rounded-lg border bg-white text-[10px] transition hover:border-slate-300",
+              page.id === activeId ? "border-primary/50 ring-2 ring-primary/15" : "border-black/10",
             )}
           >
             <span className="block h-4 w-7 rounded-sm border" style={{ background: page.background }} />

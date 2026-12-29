@@ -156,9 +156,11 @@ export function HexColorInput({
 export function StudioColorPicker({
   value,
   onChange,
+  onCommit,
 }: {
   value: string
   onChange: (color: string) => void
+  onCommit?: () => void
 }) {
   const hex = normalizeHex(value)
   const [hsv, setHsv] = useState<Hsv>(() => rgbToHsv(hexToRgb(hex)))
@@ -197,7 +199,7 @@ export function StudioColorPicker({
   const hueColor = rgbToHex(hsvToRgb({ h: hsv.h, s: 1, v: 1 }))
 
   return (
-    <Popover>
+    <Popover onOpenChange={(open) => { if (!open) onCommit?.() }}>
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -220,8 +222,8 @@ export function StudioColorPicker({
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <div className="space-y-3">
-          <SaturationField hsv={hsv} hueColor={hueColor} onChange={commitHsv} />
-          <HueField hue={hsv.h} onChange={(h) => commitHsv({ ...hsvRef.current, h })} />
+          <SaturationField hsv={hsv} hueColor={hueColor} onChange={commitHsv} onCommit={onCommit} />
+          <HueField hue={hsv.h} onChange={(h) => commitHsv({ ...hsvRef.current, h })} onCommit={onCommit} />
           <div className="flex items-center gap-2">
             <span
               aria-label="Current colour"
@@ -247,6 +249,7 @@ export function StudioColorPicker({
                   onBlur={() => {
                     const rgb = hexToRgb(preview)
                     setRgbDraft({ r: String(rgb.r), g: String(rgb.g), b: String(rgb.b) })
+                    onCommit?.()
                   }}
                   className="h-8 px-2 text-center text-xs"
                 />
@@ -263,10 +266,12 @@ function SaturationField({
   hsv,
   hueColor,
   onChange,
+  onCommit,
 }: {
   hsv: Hsv
   hueColor: string
   onChange: (next: Hsv) => void
+  onCommit?: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
 
@@ -299,6 +304,8 @@ function SaturationField({
       onPointerMove={(event) => {
         if (event.currentTarget.hasPointerCapture(event.pointerId)) update(event)
       }}
+      onPointerUp={() => onCommit?.()}
+      onPointerCancel={() => onCommit?.()}
     >
       <span
         className="pointer-events-none absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow"
@@ -308,7 +315,7 @@ function SaturationField({
   )
 }
 
-function HueField({ hue, onChange }: { hue: number; onChange: (hue: number) => void }) {
+function HueField({ hue, onChange, onCommit }: { hue: number; onChange: (hue: number) => void; onCommit?: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
 
   const update = (event: PointerEvent<HTMLDivElement>) => {
@@ -338,6 +345,8 @@ function HueField({ hue, onChange }: { hue: number; onChange: (hue: number) => v
       onPointerMove={(event) => {
         if (event.currentTarget.hasPointerCapture(event.pointerId)) update(event)
       }}
+      onPointerUp={() => onCommit?.()}
+      onPointerCancel={() => onCommit?.()}
     >
       <span
         className="pointer-events-none absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow"

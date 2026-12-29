@@ -125,7 +125,9 @@ function normalizeElement(raw: unknown, index: number): StudioElement | null {
       type: "text",
       text: typeof raw.text === "string" ? raw.text.slice(0, 5000) : "Editable text",
       fontSize: asNumber(raw.fontSize, 24),
-      fontFamily: asString(raw.fontFamily, "Inter", 80),
+      fontFamily: /^[A-Za-z0-9][A-Za-z0-9 .'-]{0,78}$/.test(asString(raw.fontFamily, "Inter", 80))
+        ? asString(raw.fontFamily, "Inter", 80)
+        : "Inter",
       fontStyle: normalizeFontStyle(raw.fontStyle),
       underline: asBoolean(raw.underline, false),
       align: normalizeAlign(raw.align),

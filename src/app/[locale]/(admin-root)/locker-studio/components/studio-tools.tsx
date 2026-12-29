@@ -33,8 +33,9 @@ import {
   useListStudioAssetsQuery,
   type StudioAssetRecord,
 } from "@/store/api/studio/studioApi"
-import { createImageElement, createTextElement, fitImageOnPage, type StudioElement } from "../lib/document"
+import { createImageElement, createTextElement, fitImageOnPage, type StudioElement, type StudioPage } from "../lib/document"
 import { STUDIO_FONTS } from "../lib/fonts"
+import { loadStudioFont } from "../lib/font-loader"
 import { createFrameElement, createGridFrames, FRAME_DRAG_TYPE, FRAME_PRESETS, GRID_PRESETS } from "../lib/frames"
 import {
   BROWSE_CATEGORIES,
@@ -52,10 +53,9 @@ import {
 } from "../lib/element-categories"
 import { STUDIO_TEMPLATES, TEMPLATE_CATEGORIES, type StudioTemplate } from "../lib/templates"
 import { StudioIconButton } from "./studio-icon-button"
+import { StudioBackgroundPanel } from "./studio-background-panel"
 
 export type StudioPanel = "templates" | "elements" | "frames" | "text" | "uploads" | "background" | "tools" | null
-
-const SWATCHES = ["#ffffff", "#f8fafc", "#fef3c7", "#dbeafe", "#dcfce7", "#fee2e2", "#1e3a8a", "#111827"]
 
 const NAV = [
   { id: "templates" as const, label: "Templates", icon: LayoutTemplate },
@@ -74,14 +74,23 @@ export function StudioTools({
   onReplaceTemplate,
   onUpload,
   onBackground,
+  onBackgroundPreview,
+  onBackgroundCommit,
   onBackgroundImage,
   onGradient,
+  onGradientPreview,
+  onGradientCommit,
   onBackgroundFit,
-  onPattern,
   onResetBackground,
-  onBackgroundAll,
+  onPickBackgroundAsset,
+  pages,
   background,
   backgroundImage,
+  backgroundFit,
+  backgroundGradientFrom,
+  backgroundGradientTo,
+  requestedPanel,
+  requestedPanelNonce,
   pageWidth,
   pageHeight,
   uploading,
@@ -96,14 +105,25 @@ export function StudioTools({
   onReplaceTemplate: (template: StudioTemplate) => void
   onUpload: () => void
   onBackground: (color: string) => void
+  onBackgroundPreview: (color: string) => void
+  onBackgroundCommit: () => void
   onBackgroundImage: () => void
   onGradient: (from: string, to: string) => void
+  onGradientPreview: (from: string, to: string) => void
+  onGradientCommit: () => void
   onBackgroundFit: (fit: "fill" | "contain" | "cover") => void
   onPattern: (pattern: "dots" | "stripes" | "grid" | undefined) => void
   onResetBackground: () => void
   onBackgroundAll: (color: string) => void
+  onPickBackgroundAsset: (url: string) => void
+  pages: StudioPage[]
   background: string
   backgroundImage?: string
+  backgroundFit?: "fill" | "contain" | "cover"
+  backgroundGradientFrom?: string
+  backgroundGradientTo?: string
+  requestedPanel?: StudioPanel
+  requestedPanelNonce?: number
   pageWidth: number
   pageHeight: number
   uploading: boolean
@@ -114,7 +134,12 @@ export function StudioTools({
 }) {
   const [panel, setPanel] = useState<StudioPanel>(null)
   const [query, setQuery] = useState("")
-  const [recentColors, setRecentColors] = useState<string[]>([])
+
+  useEffect(() => {
+    if (!requestedPanelNonce) return
+    setQuery("")
+    setPanel(requestedPanel ?? null)
+  }, [requestedPanel, requestedPanelNonce])
 
   const open = (next: Exclude<StudioPanel, null>) => {
     setQuery("")
@@ -123,28 +148,31 @@ export function StudioTools({
 
   const paint = (color: string) => {
     onBackground(color)
-    setRecentColors((current) => [color, ...current.filter((item) => item !== color)].slice(0, 8))
   }
 
   const title = NAV.find((item) => item.id === panel)?.label ?? ""
 
   return (
     <div className="relative flex h-full shrink-0">
-      <nav aria-label="Design tools" className="flex w-14 shrink-0 flex-col items-center gap-1 border-r border-border/70 bg-background py-2">
+      <nav aria-label="Design tools" className="flex w-[72px] shrink-0 flex-col items-center gap-1 border-r border-black/5 bg-white py-3">
         {NAV.map((item) => {
           const Icon = item.icon
+          const active = panel === item.id
           return (
-            <StudioIconButton
+            <button
               key={item.id}
-              label={item.label}
-              side="right"
-              variant="ghost"
-              className={cn("size-10", panel === item.id && "bg-accent text-accent-foreground")}
-              aria-pressed={panel === item.id}
+              type="button"
+              aria-label={item.label}
+              aria-pressed={active}
               onClick={() => open(item.id)}
+              className={cn(
+                "flex w-[60px] flex-col items-center gap-1 rounded-xl px-1 py-2 text-[10px] font-medium text-muted-foreground transition hover:bg-slate-100 hover:text-foreground",
+                active && "bg-slate-100 text-foreground",
+              )}
             >
               <Icon className="size-5" />
-            </StudioIconButton>
+              <span className="leading-none">{item.label}</span>
+            </button>
           )
         })}
       </nav>
@@ -152,10 +180,10 @@ export function StudioTools({
       {panel ? (
         <section
           aria-label={title}
-          className="flex h-full w-[min(320px,calc(100dvw-4.5rem))] max-w-[min(320px,70dvw)] flex-col border-r bg-background shadow-sm max-md:absolute max-md:left-14 max-md:top-0 max-md:z-20 md:w-[300px] md:max-w-[300px] xl:w-[320px] xl:max-w-[320px]"
+          className="flex h-full w-[min(320px,calc(100dvw-5.5rem))] max-w-[min(320px,70dvw)] flex-col border-r border-black/5 bg-white shadow-[4px_0_24px_rgba(15,23,42,0.04)] max-md:absolute max-md:left-[72px] max-md:top-0 max-md:z-20 md:w-[300px] md:max-w-[300px] xl:w-[320px] xl:max-w-[320px]"
         >
-          <header className="flex items-center justify-between border-b px-3 py-2">
-            <h2 className="text-sm font-semibold">{title}</h2>
+          <header className="flex items-center justify-between border-b border-black/5 px-4 py-3">
+            <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
             <StudioIconButton label="Close panel" side="bottom" onClick={() => setPanel(null)}>
               <X className="size-4" />
             </StudioIconButton>
@@ -185,17 +213,24 @@ export function StudioTools({
               />
             ) : null}
             {panel === "background" ? (
-              <BackgroundPanel
+              <StudioBackgroundPanel
+                pages={pages}
                 background={background}
                 backgroundImage={backgroundImage}
-                recentColors={recentColors}
+                backgroundFit={backgroundFit}
+                gradientFrom={backgroundGradientFrom}
+                gradientTo={backgroundGradientTo}
+                uploading={uploading}
                 onPaint={paint}
+                onPaintPreview={onBackgroundPreview}
+                onPaintCommit={onBackgroundCommit}
                 onGradient={onGradient}
+                onGradientPreview={onGradientPreview}
+                onGradientCommit={onGradientCommit}
                 onFit={onBackgroundFit}
-                onPattern={onPattern}
                 onUpload={onBackgroundImage}
+                onPickAsset={onPickBackgroundAsset}
                 onReset={onResetBackground}
-                onAll={() => onBackgroundAll(background)}
               />
             ) : null}
             {panel === "tools" ? (
@@ -224,7 +259,7 @@ function TextPanel({
   return (
     <div className="space-y-4">
       <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search fonts" aria-label="Search fonts" />
-      <Button className="w-full" onClick={() => onAdd(createTextElement({ text: "Add a text box", fontSize: 24, width: 360, height: 64, y: 80 }))}>
+      <Button className="w-full" onClick={() => onAdd(createTextElement({ text: "Add a text box", fontSize: 24, width: 360, y: 80 }))}>
         Add a text box
       </Button>
       <div className="space-y-2">
@@ -235,7 +270,7 @@ function TextPanel({
         <button type="button" className="w-full rounded-lg border px-3 py-3 text-left hover:bg-muted" onClick={() => onAdd(createTextElement({ text: "Subheading", fontSize: 24, fontStyle: "bold", y: 110 }))}>
           <span className="block text-xl font-semibold">Add a subheading</span>
         </button>
-        <button type="button" className="w-full rounded-lg border px-3 py-3 text-left hover:bg-muted" onClick={() => onAdd(createTextElement({ text: "Body text", fontSize: 16, fontStyle: "normal", width: 420, height: 90, y: 170 }))}>
+        <button type="button" className="w-full rounded-lg border px-3 py-3 text-left hover:bg-muted" onClick={() => onAdd(createTextElement({ text: "Body text", fontSize: 16, fontStyle: "normal", width: 420, y: 170 }))}>
           <span className="block text-sm">Add body text</span>
         </button>
       </div>
@@ -247,7 +282,12 @@ function TextPanel({
             type="button"
             className="w-full rounded-md border px-3 py-2 text-left text-sm hover:bg-muted"
             style={{ fontFamily: font }}
-            onClick={() => onAdd(createTextElement({ text: font, fontFamily: font, fontSize: 28, width: 420, y: 80 }))}
+            onClick={() => {
+              void loadStudioFont(font).then((loaded) => {
+                if (!loaded) return
+                onAdd(createTextElement({ text: font, fontFamily: font, fontSize: 28, width: 420, y: 80 }))
+              })
+            }}
           >
             {font}
           </button>
@@ -881,101 +921,6 @@ function UploadsPanel({
           {isFetching ? "Loading…" : "Load more"}
         </Button>
       ) : null}
-    </div>
-  )
-}
-
-function BackgroundPanel({
-  background,
-  backgroundImage,
-  recentColors,
-  onPaint,
-  onGradient,
-  onFit,
-  onPattern,
-  onUpload,
-  onReset,
-  onAll,
-}: {
-  background: string
-  backgroundImage?: string
-  recentColors: string[]
-  onPaint: (color: string) => void
-  onGradient: (from: string, to: string) => void
-  onFit: (fit: "fill" | "contain" | "cover") => void
-  onPattern: (pattern: "dots" | "stripes" | "grid" | undefined) => void
-  onUpload: () => void
-  onReset: () => void
-  onAll: () => void
-}) {
-  const [hex, setHex] = useState(background)
-  const palettes = [
-    { name: "School", colors: ["#1e3a8a", "#dbeafe", "#ffffff"] },
-    { name: "Notice", colors: ["#fffbeb", "#d97706", "#9a3412"] },
-    { name: "Certificate", colors: ["#fffdf8", "#d6b48a", "#78350f"] },
-  ]
-  return (
-    <div className="space-y-4">
-      <div>
-        <p className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Solid colours</p>
-        <div className="grid grid-cols-4 gap-2">
-          {SWATCHES.map((color) => (
-            <button key={color} type="button" aria-label={color} className={cn("h-10 rounded-md border", background.toLowerCase() === color && "ring-2 ring-primary")} style={{ background: color }} onClick={() => onPaint(color)} />
-          ))}
-        </div>
-      </div>
-      <div>
-        <p className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Palettes</p>
-        {palettes.map((palette) => (
-          <div key={palette.name} className="mb-2 flex items-center gap-2">
-            <span className="w-20 text-xs">{palette.name}</span>
-            {palette.colors.map((color) => (
-              <button key={color} type="button" aria-label={`${palette.name} ${color}`} className="size-6 rounded border" style={{ background: color }} onClick={() => onPaint(color)} />
-            ))}
-          </div>
-        ))}
-      </div>
-      <div>
-        <p className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Gradients</p>
-        <div className="grid grid-cols-3 gap-2">
-          <button type="button" className="h-10 rounded-md" style={{ background: "linear-gradient(160deg,#1d4ed8,#dbeafe)" }} aria-label="Blue gradient" onClick={() => onGradient("#1d4ed8", "#dbeafe")} />
-          <button type="button" className="h-10 rounded-md" style={{ background: "linear-gradient(160deg,#f59e0b,#0f172a)" }} aria-label="Amber gradient" onClick={() => onGradient("#f59e0b", "#0f172a")} />
-          <button type="button" className="h-10 rounded-md" style={{ background: "linear-gradient(160deg,#fdf2f8,#9d174d)" }} aria-label="Rose gradient" onClick={() => onGradient("#fdf2f8", "#9d174d")} />
-        </div>
-      </div>
-      {recentColors.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
-          {recentColors.map((color) => (
-            <button key={color} type="button" aria-label={color} className="size-8 rounded-md border" style={{ background: color }} onClick={() => onPaint(color)} />
-          ))}
-        </div>
-      ) : null}
-      <label className="space-y-1 text-sm">
-        Hex
-        <Input value={hex} aria-label="Background hex" onChange={(event) => setHex(event.target.value)} onBlur={() => { if (/^#[0-9a-fA-F]{6}$/.test(hex)) onPaint(hex) }} />
-      </label>
-      <label className="flex items-center justify-between text-sm">
-        Colour picker
-        <Input type="color" aria-label="Custom background colour" value={/^#[0-9a-fA-F]{6}$/.test(background) ? background : "#ffffff"} onChange={(event) => onPaint(event.target.value)} className="h-9 w-14 p-1" />
-      </label>
-      <div>
-        <p className="mb-2 text-xs font-semibold uppercase text-muted-foreground">Patterns</p>
-        <div className="grid grid-cols-3 gap-2">
-          <Button variant="outline" onClick={() => onPattern("dots")}>Dots</Button>
-          <Button variant="outline" onClick={() => onPattern("stripes")}>Stripes</Button>
-          <Button variant="outline" onClick={() => onPattern("grid")}>Grid</Button>
-        </div>
-      </div>
-      <Button variant="outline" className="w-full" onClick={onUpload}>{backgroundImage ? "Replace background image" : "Upload background image"}</Button>
-      {backgroundImage ? (
-        <div className="grid grid-cols-3 gap-2">
-          <Button variant="outline" onClick={() => onFit("cover")}>Cover</Button>
-          <Button variant="outline" onClick={() => onFit("contain")}>Contain</Button>
-          <Button variant="outline" onClick={() => onFit("fill")}>Fill</Button>
-        </div>
-      ) : null}
-      <Button variant="outline" className="w-full" onClick={onAll}>Apply colour to all pages</Button>
-      <Button variant="outline" className="w-full" onClick={onReset}>Reset background</Button>
     </div>
   )
 }
